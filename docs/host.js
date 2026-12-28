@@ -1,3 +1,4 @@
+import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
 import { openRoom, savedRoom } from './room.js';
 import { addPhoto, avatar, fmt, h, shape } from './shared.js';
 import { sound, soundOn, toggleSound } from './sound.js';
@@ -27,7 +28,7 @@ const shortUrl = () => room.joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '
 
 // ---- library ----
 
-async function library(note = '') {
+async function library(note = '', good = '') {
   const quizzes = await listQuizzes();
   const problem = h('p', { id: 'problem', class: 'problem', role: 'alert' }, note);
   const file = h('input', {
@@ -44,8 +45,8 @@ async function library(note = '') {
   });
   show('library',
     h('header', {}, h('a', { href: './', class: 'logo small-logo' }, 'Front Office Games'),
-      h('div', { class: 'row' }, file, h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Import quiz'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
-    h('h1', {}, 'What are we playing?'), problem,
+      h('div', { class: 'row' }, file, h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Import quiz'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
+    h('h1', {}, 'What are we playing?'), problem, good && h('p', { role: 'status' }, good),
     quizzes.length
       ? h('ul', { class: 'quizzes' }, quizzes.map((q) =>
           h('li', {},
@@ -55,6 +56,47 @@ async function library(note = '') {
             h('button', { type: 'button', class: 'go', onclick: async (e) => ((e.target.disabled = true), live({ quiz: await loadQuiz(q.id) })) }, 'Play'))))
       : h('p', { class: 'empty' }, 'No quizzes yet. Make your first one.'),
     h('p', {}, 'Quizzes are saved in this browser only. Export the ones you want to keep safe or share.'));
+}
+
+// ---- mobile data ----
+
+function mobileData() {
+  const relay = loadRelay();
+  const problem = h('p', { class: 'problem', role: 'alert' });
+  const input = (id, value, extra = {}) => h('input', { id, value: value ?? '', required: true, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', ...extra });
+  const address = input('relay-address', relay?.address, { placeholder: 'relay.example.com:3478' });
+  const username = input('relay-username', relay?.username);
+  const credential = input('relay-password', relay?.credential, { type: 'password', autocomplete: 'new-password' });
+  const save = h('button', { type: 'submit', class: 'go' }, 'Check and save');
+  const field = (label, control) => h('label', { class: 'field' }, h('span', {}, label), control);
+  show('library',
+    h('header', {}, h('h1', {}, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => library() }, 'Back')),
+    h('p', {}, 'Phones on mobile data often cannot reach this screen directly. A relay passes the game between them. Create a free account at ',
+      h('a', { href: 'https://www.expressturn.com/', target: '_blank', rel: 'noopener' }, 'expressturn.com'), ', then copy its server address, username and password here.'),
+    h('form', {
+      class: 'questions',
+      async onsubmit(e) {
+        e.preventDefault();
+        problem.textContent = '';
+        save.disabled = true;
+        save.textContent = 'Checking…';
+        try {
+          const next = { address: cleanAddress(address.value), username: username.value.trim(), credential: credential.value.trim() };
+          const works = await checkRelay(next);
+          if (!save.isConnected) return; // They pressed Back while it was checking.
+          if (!works) throw new Error('The relay did not answer. Check all three details. If they are right, this Wi-Fi may be blocking it.');
+          saveRelay(next);
+          library('', 'The relay works. Players on mobile data can join your next game.');
+        } catch (err) {
+          problem.textContent = err.message;
+          save.disabled = false;
+          save.textContent = 'Check and save';
+        }
+      },
+    },
+      field('Server address', address), field('Username', username), field('Password', credential), problem,
+      h('div', { class: 'row' }, save, relay && h('button', { type: 'button', class: 'quiet', onclick: () => (saveRelay(null), library()) }, 'Remove relay'))),
+    h('p', {}, 'These details are saved in this browser only. They are never sent to players.'));
 }
 
 // ---- editor ----
