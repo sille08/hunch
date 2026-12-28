@@ -1,6 +1,9 @@
 // Turns whatever the editor sends into a quiz the game can trust, or throws a readable error.
 
+import { cleanPhoto } from './avatar.js';
+
 export const TYPES = ['quiz', 'poll'];
+export const PICTURE_MAX = 60_000; // Quizzes share about 5 MB of browser storage.
 
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const clamp = (v, min, max, fallback) => {
@@ -24,7 +27,9 @@ export function cleanQuiz(raw) {
       .filter((o) => o.text);
     if (options.length < 2) throw new Error(`${label} needs at least two answers.`);
     if (type === 'quiz' && !options.some((o) => o.correct)) throw new Error(`${label} needs a correct answer marked.`);
-    return { type, text: ask, seconds: clamp(q.seconds, 5, 120, 20), note: text(q.note, 200), options };
+    const picture = cleanPhoto(q.picture, PICTURE_MAX);
+    if (q.picture && !picture) throw new Error(`${label} has a picture that cannot be used. Add it again with Edit.`);
+    return { type, text: ask, seconds: clamp(q.seconds, 5, 120, 20), note: text(q.note, 200), options, ...(picture && { picture }) };
   });
 
   const prompts = (Array.isArray(raw.prompts) ? raw.prompts : [])

@@ -71,7 +71,7 @@ export const randomAvatar = () => Object.fromEntries(PARTS.map(({ key, count }) 
 export const PHOTO_MAX = 11_500;
 
 /** A small JPEG as a data URL, or null for anything else. */
-export const cleanPhoto = (v) => (typeof v === 'string' && v.length <= PHOTO_MAX && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(v) ? v : null);
+export const cleanPhoto = (v, max = PHOTO_MAX) => (typeof v === 'string' && v.length <= max && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(v) ? v : null);
 
 let frames = 0;
 

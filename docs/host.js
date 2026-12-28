@@ -1,4 +1,5 @@
 import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
+import { shrinkPicture } from './photo.js';
 import { openRoom, savedRoom } from './room.js';
 import { addPhoto, avatar, fmt, h, shape } from './shared.js';
 import { sound, soundOn, toggleSound } from './sound.js';
@@ -124,6 +125,35 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
         h('button', { type: 'button', class: 'quiet', 'aria-label': `Remove player prompt ${i + 1}`, onclick: () => (quiz.prompts.splice(i, 1), touch(), drawPrompts()) }, 'Remove'))),
       quiz.prompts.length < 6 ? h('button', { type: 'button', class: 'small', onclick: () => (quiz.prompts.push(''), touch(), drawPrompts(), prompts.querySelector('.row:last-of-type input').focus()) }, 'Add a prompt') : '');
 
+  const pictureRow = (q, i) => {
+    const row = h('div', { class: 'row' });
+    const trouble = h('p', { class: 'problem', role: 'alert' });
+    const file = h('input', {
+      type: 'file', accept: 'image/*', hidden: true, 'aria-label': `Picture file for question ${i + 1}`,
+      async onchange() {
+        const picked = file.files[0];
+        if (!picked) return;
+        trouble.textContent = '';
+        try {
+          q.picture = await shrinkPicture(picked);
+          touch();
+        } catch (e) {
+          trouble.textContent = e.message;
+        }
+        file.value = '';
+        draw();
+      },
+    });
+    const draw = () => row.replaceChildren(...[
+      q.picture && h('img', { class: 'thumb', src: q.picture, alt: `Picture for question ${i + 1}` }),
+      h('button', { type: 'button', class: 'small', onclick: () => file.click() }, q.picture ? 'Change picture' : 'Add a picture'),
+      q.picture && h('button', { type: 'button', class: 'small quiet', onclick: () => (delete q.picture, touch(), draw()) }, 'Remove picture'),
+      file, trouble,
+    ].filter(Boolean));
+    draw();
+    return row;
+  };
+
   const move = (i, by) => {
     const [q] = quiz.questions.splice(i, 1);
     quiz.questions.splice(i + by, 0, q);
@@ -138,6 +168,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
       return h('fieldset', {},
         h('legend', {}, `${i + 1}. ${q.type === 'poll' ? 'Poll' : 'Question'}`),
         h('textarea', { rows: 2, maxlength: 160, dir: 'auto', 'aria-label': `Text of question ${i + 1}`, placeholder: q.type === 'poll' ? 'Ask for an opinion' : 'Ask something', oninput: (e) => (q.text = e.target.value) }, q.text),
+        pictureRow(q, i),
         h('div', { class: 'options' }, q.options.map((o, k) => h('div', { class: `option a${k}` }, shape(k),
           h('input', { value: o.text, maxlength: 80, dir: 'auto', 'aria-label': `Answer ${k + 1}`, placeholder: k < 2 ? `Answer ${k + 1}` : `Answer ${k + 1} (optional)`, oninput: (e) => (o.text = e.target.value) }),
           q.type === 'quiz' && h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: o.correct, onchange: (e) => (o.correct = e.target.checked) }), 'Correct')))),
@@ -279,7 +310,7 @@ const VIEWS = {
     const clock = h('div', { class: 'clock', role: 'timer' });
     const end = performance.now() + state.remaining;
     show('stage asking', heading(q),
-      h('div', { class: 'middle' }, clock, q.about ? avatar(q.about.avatar, 'huge') : q.format === 'who' ? h('div', { class: 'mystery' }, avatar({ color: 0, body: 0 }, 'huge'), h('b', {}, '?')) : h('div'), h('div', { class: 'tally' }, h('b', { id: 'tally' }), h('span', {}, 'answered'))),
+      h('div', { class: 'middle' }, clock, q.about ? avatar(q.about.avatar, 'huge') : q.format === 'who' ? h('div', { class: 'mystery' }, avatar({ color: 0, body: 0 }, 'huge'), h('b', {}, '?')) : picture(q) ?? h('div'), h('div', { class: 'tally' }, h('b', { id: 'tally' }), h('span', {}, 'answered'))),
       options(q), bar(next('Show the answer')));
     let last;
     const tick = () => {
@@ -297,7 +328,7 @@ const VIEWS = {
     const q = state.question;
     const who = q.type === 'people' && q.about;
     show('stage asking revealed', heading(q),
-      h('div', { class: 'middle' }, who && avatar(who.avatar, 'huge'), (who || q.note) && h('p', { class: 'note', dir: 'auto' }, who ? (q.format === 'who' ? `It was ${who.name}!` : `${who.name} said “${q.options.find((o) => o.correct).text}”`) : q.note)),
+      h('div', { class: 'middle' }, who && avatar(who.avatar, 'huge'), picture(q), (who || q.note) && h('p', { class: 'note', dir: 'auto' }, who ? (q.format === 'who' ? `It was ${who.name}!` : `${who.name} said “${q.options.find((o) => o.correct).text}”`) : q.note)),
       options(q), bar(next(q.type !== 'poll' ? 'Show the scores' : state.last ? 'Show the winners' : 'Next question')));
     sound('reveal');
   },
@@ -324,6 +355,8 @@ const VIEWS = {
     sound('win');
   },
 };
+
+const picture = (q) => (q.picture ? h('img', { class: 'picture', src: q.picture, alt: 'Picture for this question' }) : null);
 
 const heading = (q) =>
   h('header', {}, h('p', { dir: 'auto' }, q.format === 'who' ? `Who said this? ${q.prompt}` : q.format === 'what' ? `What did ${q.about.name} say?` : `${q.type === 'poll' ? 'Poll' : 'Question'} ${state.number} of ${state.total}`), h('h1', { dir: 'auto' }, q.text));

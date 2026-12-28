@@ -36,10 +36,16 @@ try {
   await until(host, () => /title/.test(document.querySelector('.savebar .problem').textContent));
   await host.type('#title', 'Test <b>quiz</b>'); await host.type('fieldset textarea', 'Is it?');
   const o = await host.$$('.option > input'); await o[0].type('Yes'); await o[1].type('No');
+  writeFileSync('shots/broken.jpg', 'nope'); await (await host.$('fieldset input[type=file]')).uploadFile('shots/broken.jpg');
+  await until(host, () => /could not be used/.test(document.querySelector('fieldset').textContent)); check(true, 'broken picture explained');
+  const drawn = await host.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const x = c.getContext('2d'); for (let k = 0; k < 9000; k++) { x.fillStyle = `hsl(${Math.random() * 360} 70% 60%)`; x.fillRect(Math.random() * 1600, Math.random() * 1200, 60, 60); } return c.toDataURL('image/png').split(',')[1]; });
+  writeFileSync('shots/picture.png', Buffer.from(drawn, 'base64')); await (await host.$('fieldset input[type=file]')).uploadFile('shots/picture.png');
+  await until(host, () => document.querySelector('.thumb'));
   const boxes = await host.$$eval('.tick input', (b) => b.length === 4 && b.every((x) => x.offsetWidth > 15));
   await shot(host, 'editor'); await click(host, 'Save quiz');
   await until(host, () => document.querySelectorAll('.quizzes li').length === 2);
   check(await host.evaluate(() => document.body.innerText.includes('Test <b>quiz</b>')), 'editor saves, title stays text');
+  check(await host.evaluate(() => Object.values(JSON.parse(localStorage.getItem('hunch-quizzes'))).some((q) => q.questions[0].picture?.startsWith('data:image/jpeg'))), 'picture is saved with the question');
   await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.innerText.includes('Test')).querySelectorAll('.quiet')[1].click());
   await until(host, () => [...document.querySelectorAll('button')].some((b) => b.textContent === 'Delete quiz')); await click(host, 'Delete quiz');
   await until(host, () => document.querySelectorAll('.quizzes li').length === 1); await shot(host, 'library');
