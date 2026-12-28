@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, interleave, peopleQuestions } from '../docs/game.js';
+import { Game, blurAt, interleave, peopleQuestions } from '../docs/game.js';
 import { cleanQuiz } from '../docs/quiz.js';
 
 const quiz = (extra = {}) =>
@@ -205,6 +205,12 @@ test('quizzes with missing pieces are refused with a readable reason', () => {
   assert.throws(() => cleanQuiz({ title: '' }), /title/);
   assert.throws(() => cleanQuiz({ title: 'x', questions: [] }), /at least one question/);
   assert.throws(() => cleanQuiz({ title: 'x', questions: [{ text: 'q', options: [{ text: 'a' }, { text: 'b' }] }] }), /correct answer/);
+});
+
+test('a picture starts blurred and is clear halfway through, except in a poll', () => {
+  const at = (left, type = 'quiz') => blurAt({ type, seconds: 20 }, left);
+  assert.deepEqual([20_000, 15_000, 10_000, 5000, -50].map((left) => at(left)), [1, 0.5, 0, 0, 0]);
+  assert.equal(at(20_000, 'poll'), 0);
 });
 
 test('a question picture is checked, reaches only the big screen, and survives a reload', (t) => {
