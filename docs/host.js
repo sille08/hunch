@@ -33,6 +33,7 @@ const shortUrl = () => room.joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '
 async function library(note = '', good = '') {
   const quizzes = await listQuizzes();
   const problem = h('p', { id: 'problem', class: 'problem', role: 'alert' }, note);
+  const done = h('p', { role: 'status', hidden: !good }, good);
   const file = h('input', {
     id: 'import', type: 'file', accept: '.xlsx,.csv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,application/json', hidden: true,
     async onchange() {
@@ -41,6 +42,7 @@ async function library(note = '', good = '') {
         if (quiz) library('', `“${quiz.title}” is ready: ${count(quiz.questions.length, 'question')}, ${count(quiz.questions.filter((q) => q.picture).length, 'picture')}.`);
         file.value = '';
       } catch (e) {
+        done.textContent = '';
         problem.textContent = e.message;
         file.value = '';
       }
@@ -49,7 +51,7 @@ async function library(note = '', good = '') {
   show('library',
     h('header', {}, h('a', { href: './', class: 'logo small-logo' }, 'Front Office Games'),
       h('div', { class: 'row' }, file, h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Upload sheet'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
-    h('h1', {}, 'What are we playing?'), problem, good && h('p', { role: 'status' }, good),
+    h('h1', {}, 'What are we playing?'), problem, done,
     quizzes.length
       ? h('ul', { class: 'quizzes' }, quizzes.map((q) =>
           h('li', {},

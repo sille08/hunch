@@ -16,7 +16,11 @@ Photos are cropped and shrunk on the phone, and go only to the host's browser an
 
 Any question can have a picture, for rounds such as "guess the person". It shows on the big screen, not on the phones, and is saved inside the quiz.
 
-Quizzes are saved in the host's browser. Use **Export** and **Import quiz** to move them to another computer or keep a backup.
+Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**.
+
+### Question sheets
+
+**Download sheet** gives you a quiz as an Excel workbook (.xlsx). Edit it in Excel or Google Sheets, save it as .xlsx, and press **Upload sheet**. A sheet with the same title replaces that quiz. The Help tab in the sheet explains each column. To add a photo to a question, insert it in that question's row. Plain .csv files work too, but cannot hold photos.
 
 ## Scoring
 

@@ -1,4 +1,5 @@
 // Quizzes live in this browser. Downloading and uploading question sheets moves them between computers.
+import { shrinkPicture } from './photo.js';
 import { cleanQuiz } from './quiz.js';
 import { readSheet, writeSheet } from './sheet.js';
 
@@ -55,7 +56,15 @@ export async function importQuiz(file, mayReplace) {
     } catch {
       throw new Error('That file is not a Front Office Games quiz.');
     }
-  } else raw = await readSheet(bytes, file.name);
+  } else {
+    raw = await readSheet(bytes, file.name);
+    for (const [i, q] of raw.questions.entries()) {
+      if (!q.picture) continue;
+      q.picture = await shrinkPicture(q.picture).catch(() => {
+        throw new Error(`The picture for question ${i + 1} could not be used. Try another one.`);
+      });
+    }
+  }
   const quiz = cleanQuiz(raw);
   const twin = (await listQuizzes()).find((q) => q.title.toLowerCase() === quiz.title.toLowerCase());
   if (twin && !mayReplace(twin)) return null;

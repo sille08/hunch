@@ -4,6 +4,7 @@ import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { readSheet, writeSheet } from '../docs/sheet.js';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const part = process.argv[2];
@@ -56,6 +57,21 @@ try {
   await until(host, () => /Imported/.test(document.body.innerText)); check(true, 'import works');
   writeFileSync('shots/bad.json', 'nope'); await (await host.$('#import')).uploadFile('shots/bad.json');
   await until(host, () => /not a Front Office Games quiz/.test(document.body.innerText)); check(true, 'bad import explained');
+  // The sheet a host downloads, edited and uploaded again.
+  const photo = await host.evaluate(() => { const c = document.createElement('canvas'); c.width = 900; c.height = 700; const x = c.getContext('2d'); x.fillStyle = '#2b4fe0'; x.fillRect(0, 0, 900, 700); return c.toDataURL('image/jpeg'); });
+  const sheet = (title, text) => writeFileSync('shots/sheet.xlsx', writeSheet({ title, questions: [{ type: 'quiz', kind: 'Scenario', text, seconds: 20, note: '', picture: photo, options: [{ text: '14:00', correct: true }, { text: '12:00' }] }] }));
+  const upload = async (file) => (await host.$('#import')).uploadFile(file);
+  sheet('Front desk', 'Check-in time?'); await upload('shots/sheet.xlsx');
+  await until(host, () => /“Front desk” is ready: 1 question, 1 picture/.test(document.body.innerText)); await shot(host, 'sheet-uploaded');
+  sheet('Front desk', 'Check-out time?'); await upload('shots/sheet.xlsx');
+  await until(host, () => /Check-out/.test(localStorage.getItem('hunch-quizzes')));
+  const kept = await host.evaluate(() => Object.values(JSON.parse(localStorage.getItem('hunch-quizzes'))).filter((q) => q.title === 'Front desk'));
+  check(kept.length === 1 && kept[0].questions[0].picture.startsWith('data:image/jpeg'), 'the same title replaces the quiz, and the picture stays');
+  const saved = await host.evaluate(async () => { let blob; const make = URL.createObjectURL; URL.createObjectURL = (b) => ((blob = b), make(b)); HTMLAnchorElement.prototype.click = () => {}; [...document.querySelectorAll('.quizzes li')].find((l) => l.innerText.includes('Front desk')).querySelector('.quiet').click(); return [...new Uint8Array(await blob.arrayBuffer())]; });
+  const again = await readSheet(new Uint8Array(saved)); check(again.questions[0].text === 'Check-out time?' && again.questions[0].picture.size > 100, 'a quiz downloads as a sheet, with its picture');
+  writeFileSync('shots/bad.csv', 'Question,Answer A,Answer B,Correct\nOne?,Yes,No,A\nTwo?,Yes,No,\nThree?,Yes,,A'); await upload('shots/bad.csv');
+  await until(host, () => /Row 3 has no correct answer/.test(document.body.innerText)); check(true, 'mistakes in a sheet are listed'); await shot(host, 'sheet-mistakes');
+  const small = await page('small', 375, 667, true); await small.goto(base + 'host.html'); await until(small, () => document.querySelector('.quizzes li')); await shot(small, 'library-phone');
   const lost = await page('lost', 375, 667, true); await lost.goto(base + '?code=000001');
   await until(lost, () => /No game with that code/.test(document.body.innerText)); check(true, 'wrong code explained');
   } else {
