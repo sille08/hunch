@@ -115,6 +115,7 @@ export function openRoom({ quiz, teams, saved, onMessage, onStatus }) {
       player ? attach(conn, player) : conn.send({ type: 'closed', reason: '' });
     },
     answer: (conn, m) => conn.player && game.answer(conn.player, m.choice, m.step),
+    hint: (conn, m) => conn.player && game.hint(conn.player, m.step),
     react: (conn, m) => conn.player && game.react(conn.player, m.emoji),
   };
 

@@ -16,14 +16,15 @@
     {
       "type": "quiz",
       "text": "The first computer mouse, built in the 1960s, had a case made of what?",
-      "seconds": 20,
+      "seconds": 30,
+      "hint": "It grows in a forest.",
       "note": "Douglas Engelbart's team carved it from a block of wood.",
       "options": [{ "text": "Wood", "correct": true }, { "text": "Steel" }, { "text": "Rubber" }, { "text": "Glass" }]
     },
     {
       "type": "quiz",
       "text": "Which of these animals has three hearts?",
-      "seconds": 15,
+      "seconds": 30,
       "note": "Two pump blood to the gills and one to the rest of the body.",
       "options": [{ "text": "Octopus", "correct": true }, { "text": "Dolphin" }, { "text": "Giraffe" }, { "text": "Penguin" }]
     },
