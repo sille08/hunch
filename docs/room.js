@@ -30,6 +30,8 @@ export function openRoom({ quiz, saved, onMessage, onStatus }) {
   let closed = false;
   const links = new Map(); // player id -> connection
   const sent = new WeakMap(); // connection -> last screen sent, to skip repeats
+  const pictured = new WeakMap(); // connection -> ids of photos it already has
+  const onScreen = new Set(); // the same for this tab
 
   const hooks = { onChange: () => update(), onReaction: (p, emoji) => onMessage({ type: 'reaction', emoji, name: p.name, avatar: p.avatar }) };
   const game = saved ? Game.restore(saved.game, hooks) : new Game(quiz, hooks);
@@ -48,6 +50,11 @@ export function openRoom({ quiz, saved, onMessage, onStatus }) {
     } catch (e) {
       console.error('Could not save the game', e);
     }
+    for (const [id, data] of game.photos) {
+      if (onScreen.has(id)) continue;
+      onScreen.add(id);
+      onMessage({ type: 'photo', id, data });
+    }
     onMessage(game.hostView());
     for (const [id, conn] of links) {
       const p = game.players.get(id);
@@ -61,6 +68,14 @@ export function openRoom({ quiz, saved, onMessage, onStatus }) {
     if (sent.get(conn) === key || !conn.open) return;
     sent.set(conn, key);
     conn.send(view);
+    // Photos go after the screen, so a slow connection never delays the question.
+    const has = pictured.get(conn) ?? new Set();
+    pictured.set(conn, has);
+    for (const photo of game.photosFor(view)) {
+      if (has.has(photo.id)) continue;
+      has.add(photo.id);
+      conn.send(photo);
+    }
   }
 
   // ---- phones ----

@@ -156,6 +156,45 @@ test('names are unique, and bad avatar data falls back to defaults', (t) => {
   assert.equal(g.join({ name: 'X', avatar: { color: '"><script>' } }).avatar.color, 0);
 });
 
+const JPEG = `data:image/jpeg;base64,/9j/${'A'.repeat(40)}`;
+
+test('only small JPEG photos are accepted, and anything else leaves the drawn character', (t) => {
+  const { g } = setup(t, quiz(), []);
+  const good = g.join({ name: 'Ana', photo: JPEG });
+  assert.equal(good.avatar.photo, good.id);
+  assert.equal(g.photos.get(good.id), JPEG);
+  const bad = ['https://example.com/a.jpg', 'data:image/svg+xml;base64,PHN2Zz4=', `${JPEG}"><script>`, JPEG + 'A'.repeat(20_000), { length: 1 }, null];
+  bad.forEach((photo, i) => assert.equal(g.join({ name: `Bad ${i}`, photo, avatar: { photo: good.id } }).avatar.photo, undefined));
+  assert.equal(g.photos.size, 1);
+});
+
+test('phones only get photos already on their screen, and photos survive a reload', (t) => {
+  const { g } = setup(t, quiz({ questions: [], peopleRounds: 1 }), []);
+  const ana = g.join({ name: 'Ana', about: ['baker'], photo: JPEG });
+  const ben = g.join({ name: 'Ben' });
+  const ids = (game) => game.photosFor(game.playerView(ben)).map((p) => p.id);
+  assert.ok(!JSON.stringify(g.playerView(ana)).includes(JPEG), 'views carry an id, not the picture');
+  g.next('lobby:-1');
+  assert.deepEqual(ids(g), [], 'nothing during the intro');
+  g.openQuestion();
+  assert.deepEqual(ids(g), [ana.id]);
+  const back = Game.restore(JSON.parse(JSON.stringify(g.snapshot())));
+  t.after(() => back.destroy());
+  assert.deepEqual(ids(back), [ana.id]);
+});
+
+test('removing a player also removes their photo from questions that mention them', (t) => {
+  const { g } = setup(t, quiz({ questions: [], peopleRounds: 1 }), []);
+  g.join({ name: 'Ana', about: ['baker'] });
+  const ben = g.join({ name: 'Ben', photo: JPEG });
+  g.next('lobby:-1');
+  g.openQuestion();
+  assert.ok(g.hostView().question.options.some((o) => o.avatar.photo));
+  g.kick(ben.id);
+  assert.equal(g.photos.size, 0);
+  assert.ok(g.hostView().question.options.every((o) => !o.avatar.photo));
+});
+
 test('interleave keeps every question, in order', () => {
   assert.deepEqual(interleave([1, 2, 3, 4], ['a', 'b']), [1, 2, 'a', 3, 4, 'b']);
   assert.deepEqual(interleave([], ['a', 'b']), ['a', 'b']);

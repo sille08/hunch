@@ -1,4 +1,4 @@
-import { avatarSVG } from './avatar.js';
+import { avatarSVG, frameSVG } from './avatar.js';
 
 /** Builds an element. Text always goes in as text, so names and answers can never become markup. */
 export function h(tag, props = {}, ...children) {
@@ -14,9 +14,22 @@ export function h(tag, props = {}, ...children) {
   return node;
 }
 
+const photos = new Map(); // id -> data URL
+
+/** Photos arrive separately from the screens that use them, so this also fills any frame already waiting for one. */
+export function addPhoto(id, data) {
+  photos.set(id, data);
+  document.querySelectorAll('.avatar image').forEach((el) => el.dataset.photo === id && el.setAttribute('href', data));
+}
+
 export function avatar(a, cls = '') {
   const span = h('span', { class: `avatar ${cls}` });
-  span.innerHTML = avatarSVG(a); // Built only from validated numbers.
+  span.innerHTML = a.photo ? frameSVG(a) : avatarSVG(a); // Built only from validated numbers.
+  if (a.photo) {
+    const image = span.querySelector('image');
+    image.dataset.photo = a.photo;
+    if (photos.has(a.photo)) image.setAttribute('href', photos.get(a.photo));
+  }
   return span;
 }
 

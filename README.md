@@ -6,9 +6,11 @@ A live party quiz for work teams. The host shows a big screen, everyone plays on
 
 1. Open the site, choose **Host a game**, and press **Play** on a quiz.
 2. Put that window on the big screen and keep the tab open. It runs the game, so closing it ends the game. Reloading is fine.
-3. Players scan the QR code, make a character and answer a few things about themselves.
+3. Players scan the QR code, make a character or use their own photo, and answer a few things about themselves.
 
 Players do not need to be on the same network. Phones connect directly to the host's browser over WebRTC. The free public [PeerJS](https://peerjs.com) service introduces them, and may relay the encrypted traffic when a direct connection is impossible. Some strict office networks block this; mobile data or a phone hotspot usually works.
+
+Photos are cropped and shrunk on the phone, and go only to the host's browser and the other players. They are never uploaded to a website. The host's tab forgets them when the game is closed, and each phone remembers its own for next time.
 
 Quizzes are saved in the host's browser. Use **Export** and **Import quiz** to move them to another computer or keep a backup.
 
@@ -26,6 +28,7 @@ There is no server and no build step. GitHub Pages serves the `docs` folder.
 - `docs/room.js`: runs a game in the host's tab and talks to the phones
 - `docs/link.js`: the phone's side of that connection
 - `docs/host.js`, `docs/player.js`: the screens
+- `docs/photo.js`: crops and shrinks a player's photo on their phone
 - `docs/store.js`, `docs/quiz.js`: saving and checking quizzes
 - `docs/vendor`, `docs/fonts`: PeerJS and qrcode-generator (MIT), Bagel Fat One and Figtree (OFL)
 

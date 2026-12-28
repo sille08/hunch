@@ -1,5 +1,5 @@
 import { openRoom, savedRoom } from './room.js';
-import { avatar, fmt, h, shape } from './shared.js';
+import { addPhoto, avatar, fmt, h, shape } from './shared.js';
 import { sound, soundOn, toggleSound } from './sound.js';
 import { deleteQuiz, exportQuiz, importQuiz, listQuizzes, loadQuiz, saveQuiz } from './store.js';
 
@@ -175,7 +175,8 @@ function live(source) {
       } else if (m.type === 'state') {
         state = m;
         draw();
-      } else if (m.type === 'reaction') float(m);
+      } else if (m.type === 'photo') addPhoto(m.id, m.data);
+      else if (m.type === 'reaction') float(m);
       else if (m.type === 'closed') leave(m.reason);
     },
   });

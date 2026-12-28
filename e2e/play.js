@@ -64,6 +64,14 @@ try {
     else await p.goto(`${base}?code=${code}`);
     await until(p, () => document.querySelector('#name')); await click(p, 'Surprise me');
     await p.type('#name', name); await p.type('#phrase', phrase);
+    if (i === 0) {
+      writeFileSync('shots/broken.jpg', 'nope'); await (await p.$('#photo')).uploadFile('shots/broken.jpg');
+      await until(p, () => /could not be used/.test(document.body.innerText)); check(true, 'broken photo explained');
+      // A large, noisy picture is the hardest to shrink.
+      const picture = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 1500; c.height = 2000; const x = c.getContext('2d'); for (let k = 0; k < 40000; k++) { x.fillStyle = `hsl(${Math.random() * 360} 70% 60%)`; x.fillRect(Math.random() * 1500, Math.random() * 2000, 40, 40); } x.fillStyle = '#c98b5e'; x.beginPath(); x.ellipse(750, 850, 420, 560, 0, 0, 7); x.fill(); x.fillStyle = '#222'; for (const [a, b, r] of [[600, 750, 50], [900, 750, 50], [750, 1100, 110]]) { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); } return c.toDataURL('image/png').split(',')[1]; });
+      writeFileSync('shots/photo.png', Buffer.from(picture, 'base64')); await (await p.$('#photo')).uploadFile('shots/photo.png');
+      await until(p, () => document.querySelector('.preview image[href]')); await shot(p, 'maker-photo');
+    }
     if (i === 0) { await click(p, 'Hat'); await shot(p, 'maker'); }
     await click(p, 'Next'); await until(p, () => document.querySelector('#about0'));
     for (const [k, a] of about.entries()) await p.type(`#about${k}`, a);
@@ -71,11 +79,13 @@ try {
     await click(p, 'I’m in'); await until(p, () => document.querySelector('.reactions'));
   }
   await until(host, () => document.querySelectorAll('.badge').length === 3);
+  const pictured = (p, where) => until(p, (w) => document.querySelector(`${w} image[href^="data:image/jpeg"]`), where);
+  await pictured(host, '.badge'); await pictured(phones[0], '.card-main'); check(true, 'photo shows on the big screen and the phone');
   await phones[0].evaluate(() => document.querySelector('.reactions button').click());
   await until(host, () => document.querySelector('#floaters div')); await new Promise((r) => setTimeout(r, 700)); await shot(host, 'lobby');
   await phones[1].reload(); await until(phones[1], () => document.querySelector('.reactions'));
   check((await host.$$('.badge')).length === 3, 'phone reload keeps the same player');
-  await host.reload(); await until(host, () => document.querySelectorAll('.badge').length === 3); check(true, 'host reload keeps the game');
+  await host.reload(); await until(host, () => document.querySelectorAll('.badge').length === 3); await pictured(host, '.badge'); check(true, 'host reload keeps the game and the photo');
 
   await click(host, 'Start the game');
   const taken = new Set(); let subjects = 0;

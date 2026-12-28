@@ -17,6 +17,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 
 - `game.js` holds every rule and has no browser or network code, so it can be tested in Node. `hostView` and `playerView` decide what each screen receives.
 - `room.js` runs a `Game` in the host's tab, talks to phones, and saves a snapshot to `sessionStorage` after each change so a reload continues the game. New game state must go into `snapshot()`, or a reload loses it.
+- Photos are kept out of the views: an avatar carries only a `photo` id, and `room.js` sends each picture once per connection as its own message. PeerJS refuses any message over about 16 KB, which is why `PHOTO_MAX` is small.
 - `link.js` is the phone's side: connecting, heartbeats and reconnecting.
 - `host.js` and `player.js` draw screens from the state they receive.
 - `vendor/` and `fonts/` are copied in on purpose. The site loads nothing from other domains.
