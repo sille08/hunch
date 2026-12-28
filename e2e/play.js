@@ -112,7 +112,7 @@ try {
   }
   await until(host, () => document.querySelectorAll('.place').length === 2); await until(phones[0], () => document.querySelectorAll('.standings').length === 2);
   await shot(host, 'teams-end'); await shot(phones[0], 'phone-teams-end');
-  await click(host, 'Full results'); await until(host, () => document.querySelectorAll('.results ol li').length === 3); check((await host.$$('.team-scores li')).length === 2, 'full results list teams and players'); await shot(host, 'teams-results');
+  await click(host, 'Fun awards'); await until(host, () => document.querySelector('.awards .last')); await new Promise((r) => setTimeout(r, 5200)); await shot(host, 'teams-awards'); await click(host, 'Full results'); await until(host, () => document.querySelectorAll('.results ol li').length === 3); check((await host.$$('.team-scores li')).length === 2, 'full results list teams and players'); await shot(host, 'teams-results');
   await click(host, 'Back to quizzes'); await until(host, () => document.querySelector('.quizzes li')); await pick();
   check((await host.$$eval('.team-row input', (l) => l.map((x) => x.value))).join() === 'Front Office,Housekeeping,Food and Beverage', 'team names are remembered');
   } else {
@@ -173,8 +173,9 @@ try {
   }
   await until(host, () => document.querySelector('.podium')); await shot(host, 'end'); await shot(phones[0], 'phone-end');
   check(await phones[0].$$eval('.standings li', (l) => l.length === 3) && !!(await phones[0].$('.standings .me')), 'phones show everyone’s final place');
+  await click(host, 'Fun awards'); await until(host, () => document.querySelector('.awards .last')); await new Promise((r) => setTimeout(r, 5200)); await shot(host, 'awards'); check((await Promise.all(phones.map((p) => p.$('.my-award')))).some(Boolean), 'an award also shows on its winner’s phone');
   await click(host, 'Full results'); await until(host, () => document.querySelectorAll('.results li').length === 3); await shot(host, 'results');
-  await host.reload(); await until(host, () => document.querySelector('.podium')); await click(host, 'Full results'); check((await host.$$('.results li')).length === 3, 'a host reload keeps the final results');
+  await host.reload(); await until(host, () => document.querySelector('.podium')); await click(host, 'Fun awards'); await click(host, 'Full results'); check((await host.$$('.results li')).length === 3, 'a host reload keeps the final results');
   for (const p of phones) await until(p, () => document.querySelector('#status').hidden);
   await new Promise((r) => setTimeout(r, 1000));
   check(subjects === 4, `four questions were about players (${subjects})`);
