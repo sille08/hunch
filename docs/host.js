@@ -1,6 +1,7 @@
 import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
 import { blurAt } from './game.js';
 import { shrinkPicture } from './photo.js';
+import { usualSeconds } from './quiz.js';
 import { openRoom, savedRoom } from './room.js';
 import { addPhoto, avatar, fmt, h, shape } from './shared.js';
 import { sound, soundOn, toggleSound } from './sound.js';
@@ -108,7 +109,7 @@ function mobileData() {
 // ---- editor ----
 
 const blank = (type) => ({
-  type, text: '', seconds: 20, note: '',
+  type, text: '', seconds: usualSeconds(type), note: '',
   options: Array.from({ length: 4 }, (_, i) => ({ text: '', correct: type === 'quiz' && i === 0 })),
 });
 
@@ -179,6 +180,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
           q.type === 'quiz' && h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: o.correct, onchange: (e) => (o.correct = e.target.checked) }), 'Correct')))),
         h('div', { class: 'row meta' },
           field('Seconds', h('input', { type: 'number', min: 5, max: 120, value: q.seconds, oninput: (e) => (q.seconds = Number(e.target.value)) })),
+          q.type === 'quiz' && field('Hint, for half the points (optional)', h('input', { value: q.hint ?? '', maxlength: 120, dir: 'auto', placeholder: 'If empty, wrong answers are taken away', oninput: (e) => (q.hint = e.target.value) })),
           q.type === 'quiz' && field('Fun fact shown after (optional)', h('input', { value: q.note ?? '', maxlength: 200, dir: 'auto', oninput: (e) => (q.note = e.target.value) }))),
         h('div', { class: 'row tools' },
           h('button', { type: 'button', class: 'quiet', disabled: i === 0, onclick: () => move(i, -1) }, 'Move up'),

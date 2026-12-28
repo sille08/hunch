@@ -232,3 +232,64 @@ test('a question picture is checked, reaches only the big screen, and survives a
   t.after(() => back.destroy());
   assert.equal(back.hostView().question.picture, picture);
 });
+
+const four = [{ text: 'yes', correct: true }, { text: 'no' }, { text: 'never' }, { text: 'maybe' }];
+const hintQuiz = (q) => quiz({ questions: [{ text: 'Q', seconds: 40, options: four, ...q }] });
+
+test('a hint opens halfway through, reaches only the player who takes it, and halves their points', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { g, clock, players: [a, b] } = setup(t, hintQuiz({ hint: 'Rhymes with chess' }), [['Ana'], ['Ben']]);
+  g.next('lobby:-1');
+  g.openQuestion();
+  g.hint(a, g.step);
+  assert.deepEqual(g.playerView(a).me.hint, { state: 'waiting' }, 'too early');
+  clock.t += 19_999;
+  t.mock.timers.tick(19_999);
+  assert.deepEqual(g.playerView(a).me.hint, { state: 'waiting' }, 'still too early');
+  clock.t += 1;
+  t.mock.timers.tick(1);
+  assert.deepEqual(g.playerView(a).me.hint, { state: 'open' });
+  g.hint(a, 'question:9');
+  g.hint(a, g.step);
+  assert.equal(g.playerView(a).me.hint.text, 'Rhymes with chess');
+  for (const view of [g.playerView(b), g.hostView()]) assert.ok(!JSON.stringify(view).includes('Rhymes'));
+  g.answer(a, 0, g.step);
+  g.answer(b, 0, g.step);
+  assert.deepEqual([a.score, b.score], [375, 750]);
+  assert.deepEqual([g.playerView(a).me.hinted, g.playerView(b).me.hinted], [true, false]);
+});
+
+test('without a written hint, all but one wrong answer goes, and a reload keeps the same ones', (t) => {
+  const { g, clock, players: [a, b] } = setup(t, hintQuiz(), [['Ana'], ['Ben']]);
+  g.next('lobby:-1');
+  g.openQuestion();
+  clock.t += 20_000;
+  g.openHints();
+  g.hint(a, g.step);
+  const { removed } = g.playerView(a).me.hint;
+  assert.equal(removed.length, 2);
+  assert.ok(!removed.includes(0));
+  g.answer(a, removed[0], g.step);
+  assert.equal(g.answers.size, 0, 'a removed answer cannot be chosen');
+  g.answer(b, 0, g.step);
+  g.hint(b, g.step);
+  assert.ok(!g.hinted.has(b.id), 'too late once answered');
+  const back = Game.restore(JSON.parse(JSON.stringify(g.snapshot())), { now: () => clock.t });
+  t.after(() => back.destroy());
+  assert.deepEqual(back.playerView(back.byToken(a.token)).me.hint, { state: 'taken', text: undefined, removed });
+  back.answer(back.byToken(a.token), 0, back.step);
+  back.closeQuestion();
+  assert.equal(back.byToken(a.token).score, 375);
+});
+
+test('polls, and questions with nothing to take away, offer no hint', (t) => {
+  for (const q of [{ options: four.slice(0, 2) }, { type: 'poll' }]) {
+    const { g, players: [a] } = setup(t, hintQuiz(q), [['Ana']]);
+    g.next('lobby:-1');
+    g.openQuestion();
+    g.openHints();
+    g.hint(a, g.step);
+    assert.equal(g.playerView(a).me.hint, undefined);
+    assert.equal(g.hinted.size, 0);
+  }
+});

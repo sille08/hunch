@@ -120,6 +120,13 @@ try {
     await Promise.all(phones.map((p) => until(p, () => document.querySelector('.answering, .secret'))));
     if (n === 1) { await host.reload(); await until(host, () => /asking/.test(document.querySelector('#app').className)); await until(host, () => document.querySelector('#tally')?.textContent === '0/3'); check(true, 'host reload mid-question: phones came back'); }
     const secret = await Promise.all(phones.map((p) => p.$('.secret')));
+    if (kind === 'quiz' && first) {
+      const [p] = phones; const text = () => document.querySelector('#hint').textContent;
+      check(await p.evaluate(() => document.querySelector('#hint button').disabled), 'the hint waits'); await shot(p, 'phone-hint-waiting');
+      await p.waitForFunction(() => !document.querySelector('#hint button').disabled, { timeout: 25000 }); await shot(p, 'phone-hint-open');
+      await click(p, 'Get a hint for half the points'); await until(p, () => document.querySelector('#hint p')); await shot(p, 'phone-hint-taken');
+      console.log('hint:', await p.evaluate(text)); check(!!(await phones[1].$('#hint button')), 'only the player who asked gets the hint');
+    }
     for (const [i, p] of phones.entries()) {
       if (secret[i]) { subjects++; if (subjects === 1) await shot(p, 'secret'); continue; }
       if (first && !taken.has(kind + 'p')) { taken.add(kind + 'p'); await shot(p, `phone-${kind}`); }
