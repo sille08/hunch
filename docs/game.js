@@ -4,8 +4,7 @@ export const randomInt = (max) => Math.floor((crypto.getRandomValues(new Uint32A
 const randomUUID = () => crypto.randomUUID();
 
 export const INTRO_MS = 3500;
-export const PEOPLE_SECONDS = 40;
-export const HINT_SECONDS = 20; // How long a question runs before players may ask for a hint.
+export const PEOPLE_SECONDS = 30;
 export const MAX_PLAYERS = 100;
 export const REACTIONS = ['👏', '😂', '🔥', '😱', '❤️', '🤔'];
 
@@ -72,9 +71,12 @@ export function peopleQuestions(players, prompts, rounds, rand = randomInt) {
   return out;
 }
 
-/** Whether a question has time for a hint, and something to give: its own hint, or wrong answers to take away. */
+/** Players may ask for a hint halfway through a question. */
+export const hintMs = (q) => q.seconds * 500;
+
+/** Whether a question has a hint to give: its own, or wrong answers to take away. */
 export const canHint = (q) =>
-  q.type !== 'poll' && q.seconds > HINT_SECONDS && (!!q.hint || (q.options.some((o) => o.correct) && q.options.filter((o) => !o.correct).length > 1));
+  q.type !== 'poll' && (!!q.hint || (q.options.some((o) => o.correct) && q.options.filter((o) => !o.correct).length > 1));
 
 /** Spaces the people questions evenly between the written ones. */
 export function interleave(main, extra) {
@@ -257,7 +259,7 @@ export class Game {
 
   waitForHints() {
     if (this.hintsOpen || !canHint(this.question)) return;
-    this.hintTimer = setTimeout(() => this.openHints(), Math.max(0, this.opened + HINT_SECONDS * 1000 - this.now()));
+    this.hintTimer = setTimeout(() => this.openHints(), Math.max(0, this.opened + hintMs(this.question) - this.now()));
   }
 
   openHints() {

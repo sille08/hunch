@@ -32,9 +32,9 @@ test('a plain CSV works, and takes its title from the file name', async () => {
   const quiz = await readSheet(csv('"Say ""hi"", then?",Yes,No,,,A,,Scenario,', 'Best?,Tea,Coffee,,,,15,poll,', ',,,,,,,,', 'Pick two,1,2,3,4,"b, D",,,Even'), 'front_office quiz (2).csv');
   assert.equal(quiz.title, 'front office quiz');
   assert.deepEqual(quiz.questions, [
-    { type: 'quiz', text: 'Say "hi", then?', note: '', seconds: 40, options: [{ text: 'Yes', correct: true }, { text: 'No', correct: false }] },
+    { type: 'quiz', text: 'Say "hi", then?', note: '', seconds: 30, options: [{ text: 'Yes', correct: true }, { text: 'No', correct: false }] },
     { type: 'poll', text: 'Best?', note: '', seconds: 15, options: [{ text: 'Tea', correct: false }, { text: 'Coffee', correct: false }] },
-    { type: 'quiz', text: 'Pick two', note: 'Even', seconds: 40, options: ['1', '2', '3', '4'].map((text, i) => ({ text, correct: i % 2 === 1 })) },
+    { type: 'quiz', text: 'Pick two', note: 'Even', seconds: 30, options: ['1', '2', '3', '4'].map((text, i) => ({ text, correct: i % 2 === 1 })) },
   ]);
 });
 
@@ -58,14 +58,12 @@ test('files that are not question sheets are explained', async () => {
   await assert.rejects(readSheet(new TextEncoder().encode('Name,Room\nAna,12')), /no question columns/);
 });
 
-test('hints come back from a sheet, and hints that could never show are reported', async () => {
+test('hints come back from a sheet, and hints that cannot be used are reported', async () => {
   const options = [{ text: 'Yes', correct: true }, { text: 'No' }];
   const quiz = cleanQuiz({ title: 'T', questions: [{ text: 'Q', hint: 'Think again', note: 'Fact', options }] });
   assert.equal(quiz.questions[0].hint, 'Think again');
   assert.deepEqual(cleanQuiz(await readSheet(writeSheet(quiz))), quiz);
-  assert.throws(() => cleanQuiz({ title: 'T', questions: [{ text: 'Q', hint: 'x', seconds: 20, options }] }), /Question 1 has a hint/);
   const sheet = (row) => readSheet(new TextEncoder().encode(`Question,Answer A,Answer B,Correct,Seconds,Kind,Hint\n${row}`));
-  await assert.rejects(sheet('Q,Yes,No,A,20,,Think'), /Row 2 has a hint, but hints open after 20 seconds/);
   await assert.rejects(sheet('Q,Yes,No,,,Poll,Think'), /Row 2 is a poll/);
   await assert.rejects(sheet(`Q,Yes,No,A,,,${'x'.repeat(121)}`), /hint of 121 characters/);
 });

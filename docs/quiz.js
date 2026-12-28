@@ -1,12 +1,11 @@
 // Turns whatever the editor sends into a quiz the game can trust, or throws a readable error.
 
 import { cleanPhoto } from './avatar.js';
-import { HINT_SECONDS } from './game.js';
 
 export const TYPES = ['quiz', 'poll'];
 export const PICTURE_MAX = 60_000; // Quizzes share about 5 MB of browser storage.
 
-export const usualSeconds = (type) => (type === 'poll' ? 20 : 40); // Long enough for a hint to be useful.
+export const usualSeconds = (type) => (type === 'poll' ? 20 : 30);
 
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const clamp = (v, min, max, fallback) => {
@@ -32,10 +31,8 @@ export function cleanQuiz(raw) {
     if (type === 'quiz' && !options.some((o) => o.correct)) throw new Error(`${label} needs a correct answer marked.`);
     const picture = cleanPhoto(q.picture, PICTURE_MAX);
     if (q.picture && !picture) throw new Error(`${label} has a picture that cannot be used. Add it again with Edit.`);
-    const seconds = clamp(q.seconds, 5, 120, usualSeconds(type));
     const hint = type === 'quiz' ? text(q.hint, 120) : '';
-    if (hint && seconds <= HINT_SECONDS) throw new Error(`${label} has a hint, but hints open after ${HINT_SECONDS} seconds. Give it more time.`);
-    return { type, text: ask, seconds, note: text(q.note, 200), options, ...(hint && { hint }), ...(picture && { picture }) };
+    return { type, text: ask, seconds: clamp(q.seconds, 5, 120, usualSeconds(type)), note: text(q.note, 200), options, ...(hint && { hint }), ...(picture && { picture }) };
   });
 
   const prompts = (Array.isArray(raw.prompts) ? raw.prompts : [])

@@ -1,7 +1,6 @@
 // Quizzes as spreadsheets: reads .xlsx and .csv, writes .xlsx. No browser screens here, so Node can run and test it.
 // An .xlsx file is a zip of XML files. Photos are separate files inside it, pinned to a row.
 
-import { HINT_SECONDS } from './game.js';
 import { usualSeconds } from './quiz.js';
 
 const COLUMNS = ['Number', 'Kind', 'Question', 'Answer A', 'Answer B', 'Answer C', 'Answer D', 'Correct', 'Seconds', 'Hint', 'Fun fact', 'Picture'];
@@ -18,8 +17,8 @@ const HELP = [
   'Question: up to 160 characters.',
   'Answer A to Answer D: up to 80 characters each. Leave C and D empty if you need only two answers.',
   'Correct: the letter of the right answer. For more than one, type A, C.',
-  'Seconds: time to answer, from 5 to 120. Empty means 40, or 20 for a poll.',
-  'Hint: up to 120 characters. Players can ask for it after 20 seconds, for half the points. If empty, the hint takes away wrong answers instead.',
+  'Seconds: time to answer, from 5 to 120. Empty means 30, or 20 for a poll.',
+  'Hint: up to 120 characters. Players can ask for it halfway through the time, for half the points. If empty, the hint takes away wrong answers instead.',
   'Fun fact: shown after the answer, up to 200 characters. You can leave it empty.',
   'Picture: insert a photo and place it inside the row of its question. Links do not work.',
   '',
@@ -351,7 +350,6 @@ export async function readSheet(bytes, fileName = '') {
     if (seconds && !(Number(seconds) >= 5 && Number(seconds) <= 120)) say('needs a number from 5 to 120 under Seconds.');
     if (hint.length > 120) say(`has a hint of ${hint.length} characters. The most is 120.`);
     if (hint && type === 'poll') say('is a poll, which cannot have a hint. Clear its Hint.');
-    else if (hint && seconds && Number(seconds) <= HINT_SECONDS) say(`has a hint, but hints open after ${HINT_SECONDS} seconds. Type a higher number under Seconds.`);
     if (photos.length > 1) say('has more than one picture. Keep one.');
     const right = type === 'poll' ? [] : rightAnswers(correct, answers);
     if (!right) say(correct ? `says the correct answer is “${correct.slice(0, 40)}”, which is not one of its answers. Type A, B, C or D.` : 'has no correct answer. Type A, B, C or D under Correct.');

@@ -25,7 +25,7 @@ Quizzes are saved in the host's browser. To move one to another computer or keep
 ## Scoring
 
 - A right answer earns 500 points, plus up to 500 for speed and up to 300 for a streak.
-- After 20 seconds, players can ask for a hint on their phone. A right answer then earns half the points. The hint is the one you wrote for that question, or if there is none, wrong answers are taken away until two answers are left. Questions of 20 seconds or less, polls, and true-or-false questions without a written hint have no hint.
+- Halfway through a question, players can ask for a hint on their phone. A right answer then earns half the points. The hint is the one you wrote for that question, or if there is none, wrong answers are taken away until two answers are left. Polls and true-or-false questions without a written hint have no hint.
 - When a question is about you, you cannot answer it. You earn up to 1,000 points for the share of people who guess wrong.
 - Polls give no points.
 

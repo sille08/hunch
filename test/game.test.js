@@ -230,15 +230,18 @@ test('a question picture is checked, reaches only the big screen, and survives a
 const four = [{ text: 'yes', correct: true }, { text: 'no' }, { text: 'never' }, { text: 'maybe' }];
 const hintQuiz = (q) => quiz({ questions: [{ text: 'Q', seconds: 40, options: four, ...q }] });
 
-test('a hint opens after 20 seconds, reaches only the player who takes it, and halves their points', (t) => {
+test('a hint opens halfway through, reaches only the player who takes it, and halves their points', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { g, clock, players: [a, b] } = setup(t, hintQuiz({ hint: 'Rhymes with chess' }), [['Ana'], ['Ben']]);
   g.next('lobby:-1');
   g.openQuestion();
   g.hint(a, g.step);
   assert.deepEqual(g.playerView(a).me.hint, { state: 'waiting' }, 'too early');
-  clock.t += 20_000;
-  t.mock.timers.tick(20_000);
+  clock.t += 19_999;
+  t.mock.timers.tick(19_999);
+  assert.deepEqual(g.playerView(a).me.hint, { state: 'waiting' }, 'still too early');
+  clock.t += 1;
+  t.mock.timers.tick(1);
   assert.deepEqual(g.playerView(a).me.hint, { state: 'open' });
   g.hint(a, 'question:9');
   g.hint(a, g.step);
@@ -273,8 +276,8 @@ test('without a written hint, all but one wrong answer goes, and a reload keeps 
   assert.equal(back.byToken(a.token).score, 375);
 });
 
-test('questions with no time for a hint, or nothing to take away, offer none', (t) => {
-  for (const q of [{ seconds: 20 }, { options: four.slice(0, 2) }, { type: 'poll' }]) {
+test('polls, and questions with nothing to take away, offer no hint', (t) => {
+  for (const q of [{ options: four.slice(0, 2) }, { type: 'poll' }]) {
     const { g, players: [a] } = setup(t, hintQuiz(q), [['Ana']]);
     g.next('lobby:-1');
     g.openQuestion();
