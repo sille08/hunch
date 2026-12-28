@@ -14,6 +14,8 @@ Phones on mobile data often cannot connect directly. To let them join, open **Mo
 
 Photos are cropped and shrunk on the phone, and go only to the host's browser and the other players. They are never uploaded to a website. The host's tab forgets them when the game is closed, and each phone remembers its own for next time.
 
+Any question can have a picture, for rounds such as "guess the person". It shows on the big screen, not on the phones, and is saved inside the quiz.
+
 Quizzes are saved in the host's browser. Use **Export** and **Import quiz** to move them to another computer or keep a backup.
 
 ## Scoring
@@ -31,7 +33,7 @@ There is no server and no build step. GitHub Pages serves the `docs` folder.
 - `docs/link.js`: the phone's side of that connection
 - `docs/relay.js`: finding a route between the two, with the host's optional relay
 - `docs/host.js`, `docs/player.js`: the screens
-- `docs/photo.js`: crops and shrinks a player's photo on their phone
+- `docs/photo.js`: crops and shrinks players' photos and question pictures
 - `docs/store.js`, `docs/quiz.js`: saving and checking quizzes
 - `docs/vendor`, `docs/fonts`: PeerJS and qrcode-generator (MIT), Bagel Fat One and Figtree (OFL)
 

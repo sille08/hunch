@@ -206,3 +206,23 @@ test('quizzes with missing pieces are refused with a readable reason', () => {
   assert.throws(() => cleanQuiz({ title: 'x', questions: [] }), /at least one question/);
   assert.throws(() => cleanQuiz({ title: 'x', questions: [{ text: 'q', options: [{ text: 'a' }, { text: 'b' }] }] }), /correct answer/);
 });
+
+test('a question picture is checked, reaches only the big screen, and survives a reload', (t) => {
+  const picture = `data:image/jpeg;base64,/9j/${'A'.repeat(40_000)}`;
+  const options = [{ text: 'a', correct: true }, { text: 'b' }];
+  const q = quiz({ questions: [{ text: 'Who?', picture, options }] });
+  assert.equal(q.questions[0].picture, picture);
+  for (const bad of ['https://example.com/a.jpg', 'data:image/svg+xml;base64,PHN2Zz4=', picture + 'A'.repeat(30_000)]) {
+    assert.throws(() => quiz({ questions: [{ text: 'Who?', picture: bad, options }] }), /picture that cannot be used/);
+  }
+  const { g, players: [a] } = setup(t, q, [['Ana'], ['Ben']]);
+  g.next('lobby:-1');
+  g.openQuestion();
+  assert.equal(g.hostView().question.picture, picture);
+  assert.ok(!JSON.stringify(g.playerView(a)).includes(picture));
+  const saved = JSON.stringify(g.snapshot());
+  assert.equal(saved.split(picture).length, 2, 'saved once');
+  const back = Game.restore(JSON.parse(saved));
+  t.after(() => back.destroy());
+  assert.equal(back.hostView().question.picture, picture);
+});

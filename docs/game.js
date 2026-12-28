@@ -97,7 +97,9 @@ export class Game {
   // ---- surviving a reload ----
 
   snapshot() {
-    const { quiz, phase, questions, index, deadline, opened, awards } = this;
+    const { phase, questions, index, deadline, opened, awards } = this;
+    // Once the game starts `questions` holds everything, and pictures are too large to save twice.
+    const quiz = phase === 'lobby' ? this.quiz : { ...this.quiz, questions: [] };
     return { quiz, phase, questions, index, deadline, opened, awards, players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
   }
 
@@ -397,8 +399,11 @@ export class Game {
       score: p.score, rank: p.rank, prevRank: p.prevRank, streak: p.streak, gain: this.gains?.get(p.id) ?? 0,
     });
     const players = this.phase === 'lobby' ? [...this.players.values()] : this.ranked();
+    const base = this.base();
+    // Only the big screen gets the picture: it is too large to send to a phone in one message.
+    if (base.question && this.question.picture) base.question.picture = this.question.picture;
     return {
-      ...this.base(),
+      ...base,
       players: players.map(card),
       answered: this.answers.size,
       guessers: this.guessers().filter((p) => p.connected || this.answers.has(p.id)).length,
