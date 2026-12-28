@@ -1,5 +1,5 @@
+import { MAX_TEAMS, blurAt, cleanTeams } from './game.js';
 import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
-import { blurAt } from './game.js';
 import { shrinkPicture } from './photo.js';
 import { usualSeconds } from './quiz.js';
 import { openRoom, savedRoom } from './room.js';
@@ -62,9 +62,75 @@ async function library(note = '', good = '') {
             h('div', {}, h('h2', { dir: 'auto' }, q.title), h('p', {}, `${count(q.questions.length, 'question')}${q.peopleRounds ? `, plus up to ${q.peopleRounds} about the players` : ''}`)),
             h('button', { type: 'button', class: 'quiet', onclick: () => exportQuiz(q) }, 'Download sheet'),
             h('button', { type: 'button', class: 'quiet', onclick: async () => editor(q.id, await loadQuiz(q.id)) }, 'Edit'),
-            h('button', { type: 'button', class: 'go', onclick: async (e) => ((e.target.disabled = true), live({ quiz: await loadQuiz(q.id) })) }, 'Play'))))
+            h('button', { type: 'button', class: 'go', onclick: async () => whoPlays(await loadQuiz(q.id)) }, 'Play'))))
       : h('p', { class: 'empty' }, 'No quizzes yet. Make your first one.'),
     h('p', {}, 'To change questions in Excel or Google Sheets, download a quiz as a sheet, edit it, then upload it. Quizzes are saved in this browser only, so download the ones you want to keep safe or share.'));
+}
+
+// ---- individuals or teams ----
+
+const TEAM_COLORS = ['Red', 'Blue', 'Yellow', 'Green', 'Purple', 'Orange']; // .t0 to .t5 in the styles
+const PLAYERS_KEY = 'hunch-players';
+
+function lastPlayers() {
+  try {
+    const { byTeam, teams } = JSON.parse(localStorage.getItem(PLAYERS_KEY));
+    return { byTeam: !!byTeam, teams: cleanTeams(teams).map(({ name, color }) => ({ name, color: TEAM_COLORS[color] ? color : 0 })) };
+  } catch {
+    return { byTeam: false, teams: [0, 1].map((color) => ({ name: `${TEAM_COLORS[color]} team`, color })) };
+  }
+}
+
+/** Asked before every game. The last choice and team names are remembered in this browser. */
+function whoPlays(quiz) {
+  const choice = lastPlayers();
+  const problem = h('p', { class: 'problem', role: 'alert' });
+  const names = h('div', { class: 'questions' });
+  const teams = h('section', { class: 'about team-setup' }, h('h2', {}, 'Teams'),
+    h('p', {}, 'Players pick their team when they join. Each question, a team earns the average of its players’ points, so teams do not need to be the same size.'), names);
+
+  const draw = () => {
+    teams.hidden = !choice.byTeam;
+    names.replaceChildren(
+      ...choice.teams.map((t, i) => h('div', { class: 'row team-row' }, h('span', { class: `swatch t${t.color}` }),
+        h('input', { value: t.name, maxlength: 20, dir: 'auto', 'aria-label': `Name of team ${i + 1}`, oninput: (e) => ((t.name = e.target.value), (problem.textContent = '')) }),
+        choice.teams.length > 2 && h('button', { type: 'button', class: 'quiet', 'aria-label': `Remove team ${i + 1}`, onclick: () => (choice.teams.splice(i, 1), draw()) }, 'Remove'))),
+      choice.teams.length < MAX_TEAMS ? h('button', {
+        type: 'button', class: 'small',
+        onclick() {
+          const color = TEAM_COLORS.findIndex((_, c) => !choice.teams.some((t) => t.color === c));
+          choice.teams.push({ name: `${TEAM_COLORS[color]} team`, color });
+          draw();
+          names.querySelector('.team-row:last-of-type input').select();
+        },
+      }, 'Add a team') : '');
+  };
+  const mode = (byTeam, label, detail) => h('label', { class: 'mode' },
+    h('input', { type: 'radio', name: 'mode', checked: choice.byTeam === byTeam, onchange: () => ((choice.byTeam = byTeam), (problem.textContent = ''), draw()) }),
+    h('span', {}, h('strong', {}, label), detail));
+
+  draw();
+  show('library', h('form', {
+    class: 'questions',
+    onsubmit(e) {
+      e.preventDefault();
+      try {
+        if (choice.byTeam) choice.teams = cleanTeams(choice.teams);
+      } catch (err) {
+        problem.textContent = err.message;
+        return;
+      }
+      localStorage.setItem(PLAYERS_KEY, JSON.stringify(choice));
+      e.submitter.disabled = true;
+      live({ quiz, teams: choice.byTeam ? choice.teams : null });
+    },
+  },
+    h('header', {}, h('h1', {}, 'Who is playing?'), h('button', { type: 'button', class: 'quiet', onclick: () => library() }, 'Back')),
+    h('p', { dir: 'auto' }, quiz.title),
+    h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Who is playing?' },
+      mode(false, 'Individuals', 'Everyone plays for themselves.'), mode(true, 'Teams', 'Shifts or departments compete.')),
+    teams, problem,
+    h('div', { class: 'row' }, h('button', { type: 'submit', class: 'go' }, 'Open the game'))));
 }
 
 // ---- mobile data ----
@@ -289,9 +355,13 @@ function bar(...right) {
     mute, ...right);
 }
 
-const badge = (p) =>
+const removePlayer = (p) => confirm(`Remove ${p.name} from the game?`) && net.send({ type: 'kick', id: p.id });
+
+const badge = (p) => state.teams ?
+  h('li', { class: `chip${p.connected ? '' : ' away'}` },
+    h('button', { type: 'button', title: `Remove ${p.name}`, 'aria-label': `Remove ${p.name}`, onclick: () => removePlayer(p) }, avatar(p.avatar), h('strong', { dir: 'auto' }, p.name))) :
   h('li', { class: `badge${p.connected ? '' : ' away'}` },
-    h('button', { type: 'button', title: `Remove ${p.name}`, 'aria-label': `Remove ${p.name}`, onclick: () => confirm(`Remove ${p.name} from the game?`) && net.send({ type: 'kick', id: p.id }) },
+    h('button', { type: 'button', title: `Remove ${p.name}`, 'aria-label': `Remove ${p.name}`, onclick: () => removePlayer(p) },
       h('small', {}, 'Hello, I’m'), avatar(p.avatar), h('strong', { dir: 'auto' }, p.name)));
 
 const VIEWS = {
@@ -302,7 +372,7 @@ const VIEWS = {
         h('p', { class: 'bigcode', 'aria-label': `Game code ${room.code}` }, room.code.slice(0, 3), h('span', {}, room.code.slice(3))),
         h('img', { src: room.qr, alt: 'QR code that opens the join page', width: 240, height: 240 }),
         h('p', {}, 'or scan with your phone')),
-      h('section', { class: 'people' }, h('h1', { id: 'count' }), h('ul', { id: 'badges' })),
+      h('section', { class: 'people' }, h('h1', { id: 'count' }), h('ul', { id: 'badges', class: state.teams && 'by-team' })),
       bar(next('Start the game')));
   },
   intro() {
@@ -350,6 +420,7 @@ const VIEWS = {
     sound('reveal');
   },
   board() {
+    if (state.teams) return teamBoard();
     const top = state.players.slice(0, 6);
     const best = Math.max(1, top[0]?.score ?? 1);
     show('stage board', h('h1', {}, 'The scores so far'),
@@ -363,11 +434,13 @@ const VIEWS = {
   },
   end() {
     if (fullResults) return results();
-    const podium = state.players.slice(0, 3);
+    const { teams } = state;
+    const podium = (teams ?? state.players).slice(0, 3);
+    const winners = (teams ?? podium).filter((p) => p.rank === 1).map((p) => p.name);
     show('stage end',
       h('section', { class: 'podium' }, podium.map((p, i) => h('div', { class: `place p${i + 1}` },
-        i === 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : '', avatar(p.avatar), h('div', {}, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), h('span', {}, fmt(p.score)))))),
-      h('section', { class: 'awards' }, h('h1', {}, podium[0] ? `${podium.filter((p) => p.rank === 1).map((p) => p.name).join(' and ')} win${podium.filter((p) => p.rank === 1).length > 1 ? '' : 's'}!` : 'That’s all'),
+        i === 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : '', teams ? h('div', { class: 'crew' }, p.best.map((m) => avatar(m.avatar))) : avatar(p.avatar), h('div', { class: teams && `t${p.color}` }, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), h('span', {}, fmt(p.score)))))),
+      h('section', { class: 'awards' }, h('h1', {}, podium[0] ? `${winners.join(' and ')} win${winners.length > 1 ? '' : 's'}!` : 'That’s all'),
         state.awards.length > 0 && h('ul', {}, state.awards.map((a) => h('li', {}, a.winners.map((w) => avatar(w.avatar)), h('div', {}, h('h2', {}, a.title), h('p', { dir: 'auto' }, `${a.winners.map((w) => w.name).join(' and ')}. ${a.detail}`)))))),
       bar(switchResults('Full results')));
     if (!celebrated) sound('win');
@@ -375,15 +448,28 @@ const VIEWS = {
   },
 };
 
+function teamBoard() {
+  const best = Math.max(1, state.teams[0]?.score ?? 1);
+  show('stage board', h('h1', {}, 'The scores so far'),
+    h('ol', {}, state.teams.map((t) => h('li', {}, h('b', {}, t.rank), t.best[0] ? avatar(t.best[0].avatar) : h('span'),
+      h('div', {},
+        h('p', {}, h('strong', { dir: 'auto' }, t.name), t.prevRank > t.rank && h('em', {}, `Up ${t.prevRank - t.rank}`), t.best[0] && h('em', { dir: 'auto' }, `Top player: ${t.best[0].name}`)),
+        h('i', { class: `t${t.color}`, style: `width:${(100 * t.score) / best}%` })),
+      h('span', {}, fmt(t.score), t.gain ? h('small', {}, `+${fmt(t.gain)}`) : '')))),
+    bar(next(state.last ? 'Show the winners' : 'Next question')));
+}
+
 const switchResults = (label) => h('button', { type: 'button', id: 'next', class: 'go', onclick: () => ((fullResults = !fullResults), VIEWS.end()) }, label);
 
 /** Everyone's place. Up to 40 players fit at once; the list scrolls inside itself beyond that. */
 function results() {
-  const { players } = state;
+  const { players, teams } = state;
+  const teamName = (p) => teams?.find((t) => t.id === p.team)?.name;
   const columns = Math.min(4, Math.max(1, Math.ceil(players.length / 10)));
-  show('stage results', h('h1', {}, 'Final results'),
+  show('stage results', h('div', { class: 'results-top' }, h('h1', {}, 'Final results'),
+    teams && h('ul', { class: 'team-scores' }, teams.map((t) => h('li', { class: `team t${t.color}`, dir: 'auto' }, `${t.rank}. ${t.name}: ${fmt(t.score)}`)))),
     h('ol', { tabindex: '0', 'aria-label': 'Final results', style: `--columns:${columns};--rows:${Math.ceil(players.length / columns)}` }, players.map((p) =>
-      h('li', { class: p.rank === 1 ? 'first' : '' }, h('b', {}, p.rank), avatar(p.avatar), h('strong', { dir: 'auto' }, p.name),
+      h('li', { class: p.rank === 1 ? 'first' : '' }, h('b', {}, p.rank), avatar(p.avatar), h('strong', { dir: 'auto' }, p.name, teams && h('small', {}, teamName(p))),
         h('span', {}, h('b', {}, fmt(p.score)), h('small', {}, `${p.right} right`))))),
     bar(switchResults('Show the winners')));
 }
@@ -413,11 +499,15 @@ function draw() {
     document.getElementById('count').textContent = n ? `${n} ${n === 1 ? 'person' : 'people'} here` : 'Waiting for the first brave soul';
     document.getElementById('next').disabled = !n;
     const ids = state.players.map((p) => p.id);
-    document.getElementById('badges').replaceChildren(...state.players.map((p) => {
+    const badges = (players) => players.map((p) => {
       const b = badge(p);
       if (!seen.has(p.id)) b.classList.add('new');
       return b;
-    }));
+    });
+    document.getElementById('badges').replaceChildren(...(state.teams?.map((t) => {
+      const members = state.players.filter((p) => p.team === t.id);
+      return h('li', { class: 'crew-list' }, h('h2', { class: `t${t.color}`, dir: 'auto' }, t.name, h('span', {}, members.length)), h('ul', {}, badges(members)));
+    }) ?? badges(state.players)));
     if (ids.some((id) => !seen.has(id))) sound('join');
     seen = new Set(ids);
   }
