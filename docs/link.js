@@ -1,6 +1,8 @@
 // The phone's side of the connection: straight to the host's browser over WebRTC.
 // PeerJS's free public service only introduces the two; it does not run the game.
 
+import { peerOptions } from './relay.js';
+
 export const PREFIX = 'hunch-quiz-game-';
 const OPEN_TIMEOUT = 15_000;
 const SILENCE = 13_000;
@@ -45,11 +47,11 @@ export function playerLink({ hello, known, onMessage, onStatus }) {
   }
 
   function attempt() {
-    const mine = new Peer(`${PREFIX}p-${crypto.randomUUID()}`);
+    const mine = new Peer(`${PREFIX}p-${crypto.randomUUID()}`, peerOptions());
     peer = mine;
     const current = (fn) => (...args) => mine === peer && fn(...args);
     opening = setTimeout(
-      current(() => fail('Could not reach the big screen. This network may be blocking it. Try mobile data, or a phone hotspot for everyone.')),
+      current(() => fail('Could not reach the big screen. This network may be blocking it. Switch between Wi-Fi and mobile data, then try again.')),
       OPEN_TIMEOUT,
     );
     mine.on('open', current(() => {

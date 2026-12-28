@@ -8,7 +8,9 @@ A live party quiz for work teams. The host shows a big screen, everyone plays on
 2. Put that window on the big screen and keep the tab open. It runs the game, so closing it ends the game. Reloading is fine.
 3. Players scan the QR code, make a character or use their own photo, and answer a few things about themselves.
 
-Players do not need to be on the same network. Phones connect directly to the host's browser over WebRTC. The free public [PeerJS](https://peerjs.com) service introduces them, and may relay the encrypted traffic when a direct connection is impossible. Some strict office networks block this; mobile data or a phone hotspot usually works.
+Players do not need to be on the same network. Phones connect directly to the host's browser over WebRTC. The free public [PeerJS](https://peerjs.com) service introduces them, but the game itself does not pass through it.
+
+Phones on mobile data often cannot connect directly. To let them join, open **Mobile data** on the host page and add a relay, such as a free [ExpressTURN](https://www.expressturn.com/) account. The host's browser checks the details, keeps them to itself, and uses the relay only for phones that need it. The relay carries encrypted traffic it cannot read. Do this once in each browser you host from.
 
 Photos are cropped and shrunk on the phone, and go only to the host's browser and the other players. They are never uploaded to a website. The host's tab forgets them when the game is closed, and each phone remembers its own for next time.
 
@@ -27,6 +29,7 @@ There is no server and no build step. GitHub Pages serves the `docs` folder.
 - `docs/game.js`: rules, scoring and what each screen may see
 - `docs/room.js`: runs a game in the host's tab and talks to the phones
 - `docs/link.js`: the phone's side of that connection
+- `docs/relay.js`: finding a route between the two, with the host's optional relay
 - `docs/host.js`, `docs/player.js`: the screens
 - `docs/photo.js`: crops and shrinks a player's photo on their phone
 - `docs/store.js`, `docs/quiz.js`: saving and checking quizzes

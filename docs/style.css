@@ -96,7 +96,7 @@ body:has(.secret) { background: var(--yellow); }
 .quizzes { display: grid; gap: 12px; }
 .quizzes li { background: var(--white); border-radius: 18px; padding: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .quizzes li > div { flex: 1 1 260px; }
-.editor form, .editor .questions, .editor .prompts { display: grid; gap: 16px; }
+.editor form, .questions, .editor .prompts { display: grid; gap: 16px; }
 .field { display: grid; gap: 4px; font-weight: 700; }
 .field input[type=number] { width: 110px; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

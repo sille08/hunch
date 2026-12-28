@@ -2,6 +2,7 @@
 // The game is saved in the tab after every change, so reloading the page picks it up again.
 import { Game, randomInt } from './game.js';
 import { PREFIX } from './link.js';
+import { loadRelay, peerOptions } from './relay.js';
 import qrcode from './vendor/qrcode.mjs';
 
 const SAVE = 'hunch-room';
@@ -144,7 +145,7 @@ export function openRoom({ quiz, saved, onMessage, onStatus }) {
 
   function start() {
     if (closed) return;
-    const mine = new Peer(PREFIX + code);
+    const mine = new Peer(PREFIX + code, peerOptions(loadRelay()));
     peer = mine;
     const again = (ms) => setTimeout(() => {
       if (closed || peer !== mine) return;
