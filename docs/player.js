@@ -91,7 +91,7 @@ function codeEntry() {
   });
   show(
     'home',
-    h('h1', { class: 'logo' }, 'Hunch'),
+    h('h1', { class: 'logo' }, 'Front Office Games'),
     h('p', { class: 'lede' }, 'The quiz about everything, including the people next to you.'),
     h('form', {
       class: 'join',
@@ -214,7 +214,7 @@ function play() {
   if (phase === 'reveal') {
     if (q.type === 'poll') return card('', 'Thanks for voting', 'See how the room feels on the big screen.');
     if (mine.isSubject) return card(mine.gain ? 'right' : 'wrong', mine.gain ? `+${fmt(mine.gain)}` : 'They know you too well', mine.gain ? 'You fooled them.' : 'No points for your poker face this time.');
-    if (mine.gain) return card('right', `+${fmt(mine.gain)}`, mine.streak > 1 ? `${mine.streak} in a row` : 'Good hunch!');
+    if (mine.gain) return card('right', `+${fmt(mine.gain)}`, mine.streak > 1 ? `${mine.streak} in a row` : 'Good guess!');
     return card('wrong', mine.choice === null ? 'Too slow' : 'Not this time', `It was ${q.options.filter((o) => o.correct).map((o) => o.text).join(' or ')}.`);
   }
   if (phase === 'board') return card('', `You’re ${ordinal(mine.rank)}`, `${fmt(mine.score)} points`);

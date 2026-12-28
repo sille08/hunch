@@ -43,7 +43,7 @@ async function library(note = '') {
     },
   });
   show('library',
-    h('header', {}, h('a', { href: './', class: 'logo small-logo' }, 'Hunch'),
+    h('header', {}, h('a', { href: './', class: 'logo small-logo' }, 'Front Office Games'),
       h('div', { class: 'row' }, file, h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Import quiz'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
     h('h1', {}, 'What are we playing?'), problem,
     quizzes.length
@@ -137,7 +137,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
       field('Title', h('input', { id: 'title', value: quiz.title, maxlength: 60, dir: 'auto', oninput: (e) => (quiz.title = e.target.value) })),
       h('section', { class: 'about' },
         h('h2', {}, 'About the players'),
-        h('p', {}, 'Everyone answers these while joining. Hunch turns the answers into “who said this?” questions and mixes them in.'),
+        h('p', {}, 'Everyone answers these while joining. The game turns the answers into “who said this?” questions and mixes them in.'),
         prompts,
         field('How many of these questions to ask', h('input', { type: 'number', min: 0, max: 20, value: quiz.peopleRounds, oninput: (e) => (quiz.peopleRounds = Number(e.target.value)) }))),
       h('h2', {}, 'Questions'), list,

@@ -44,7 +44,7 @@ textarea { resize: vertical; display: block; }
 
 /* ---- phone: joining ---- */
 .home { min-height: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; padding: clamp(32px, 9vh, 96px) 20px 0; overflow: hidden; }
-.home .logo { font-size: clamp(88px, 22vw, 190px); line-height: .9; color: var(--red); }
+.home .logo { font-size: clamp(58px, min(14vw, 12vh), 120px); line-height: .9; color: var(--red); }
 .lede { font-size: 20px; max-width: 24em; text-wrap: balance; }
 .join { width: min(100%, 360px); display: grid; gap: 12px; margin-top: 8px; }
 .code::placeholder { color: #e3c3d1; }
