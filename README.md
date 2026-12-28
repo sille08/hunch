@@ -29,4 +29,4 @@ There is no server and no build step. GitHub Pages serves the `docs` folder.
 - `docs/store.js`, `docs/quiz.js`: saving and checking quizzes
 - `docs/vendor`, `docs/fonts`: PeerJS and qrcode-generator (MIT), Bagel Fat One and Figtree (OFL)
 
-Run `node dev.js` to try changes locally and `node --test` to run the tests.
+Run `node dev.js` to try changes locally, `npm test` to check the rules, and `npm run test:e2e` to play a full game in Chrome. `CLAUDE.md` has the project's decisions and conventions.

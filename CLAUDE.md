@@ -1,0 +1,44 @@
+# Hunch
+
+A live party quiz, like Kahoot but more personal, for work teams and events. One host shows a big screen; players join on their phones. Some questions are built from what players wrote about themselves.
+
+- Live: https://sille08.github.io/hunch/ (host at `/host.html`)
+- GitHub Pages serves the `docs` folder of `main`, so **pushing to `main` publishes the site**. `docs` is the website, not documentation.
+
+## Decisions to keep
+
+- **Free and GitHub only.** No server, no build step, no paid service. The host's browser tab runs the game and phones connect to it over WebRTC. PeerJS's free public service introduces them.
+- **The repository is public.** Never commit real quizzes, answers, keys or personal details. Anything committed can be read by players.
+- **Commit with the GitHub no-reply address**, never a personal email. Check `git config user.email` before the first commit on a new computer.
+- Quizzes live in the host browser's `localStorage`, with export and import. There is no admin sign-in. Syncing quizzes between computers through a private GitHub repository was suggested but not decided.
+- Priorities the owner chose first: characters and reactions, and questions about the players. Suggested next, not decided: company logo and colours, then team battles.
+
+## How it fits together
+
+- `game.js` holds every rule and has no browser or network code, so it can be tested in Node. `hostView` and `playerView` decide what each screen receives.
+- `room.js` runs a `Game` in the host's tab, talks to phones, and saves a snapshot to `sessionStorage` after each change so a reload continues the game. New game state must go into `snapshot()`, or a reload loses it.
+- `link.js` is the phone's side: connecting, heartbeats and reconnecting.
+- `host.js` and `player.js` draw screens from the state they receive.
+- `vendor/` and `fonts/` are copied in on purpose. The site loads nothing from other domains.
+
+## Rules that are easy to break
+
+- Phones must never receive the right answer, or who a question is about, before the reveal. A test covers this.
+- Treat everything from a phone as untrusted. Clean it in `game.js`, and put text on screen through `h()`, never `innerHTML`.
+- Use relative links (`host.html`, not `/host.html`), because the site lives under `/hunch/`.
+- A new outside service must also be allowed in the Content-Security-Policy tag in both HTML files.
+- The big screen must fit 1280×720 without scrolling, and phones must work at 375 px wide.
+- Interface text is plain, short and friendly, in sentence case.
+
+## Checking changes
+
+```
+node dev.js        # preview at http://localhost:3000/host.html
+npm test           # rules, under a second
+npm install        # once, before the browser tests
+npm run test:e2e   # a full game in real Chrome with three phones, about a minute
+```
+
+The browser tests need Google Chrome (set `CHROME_PATH` if it is somewhere unusual) and internet access to PeerJS. Cloud environments may block that. They save screenshots in `e2e/shots`; look at them after changing a screen. To test the live site: `npm run test:e2e -- https://sille08.github.io/hunch/`.
+
+Run both test commands before pushing to `main`.

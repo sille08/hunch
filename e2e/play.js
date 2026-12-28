@@ -1,0 +1,115 @@
+// Drives the site in real Chrome. `editor` checks quiz editing; `game` plays a whole game with one host and three phones.
+// Start both with: npm run test:e2e
+import puppeteer from 'puppeteer-core';
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+process.chdir(fileURLToPath(new URL('.', import.meta.url)));
+const part = process.argv[2];
+const PORT = part === 'editor' ? 3456 : 3457;
+const live = process.argv[3];
+const base = live ?? 'http://localhost:' + PORT + '/';
+mkdirSync('shots', { recursive: true });
+const srv = live ? null : spawn(process.execPath, ['../dev.js'], { env: { ...process.env, PORT }, stdio: ['ignore', 'pipe', 'inherit'] });
+if (srv) await new Promise((r) => srv.stdout.once('data', r));
+const browser = await puppeteer.launch({
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
+  args: ['--mute-audio'],
+});
+const errors = [];
+const watch = (p, n) => { p.on('pageerror', (e) => errors.push(`${n}: ${e.message}`)); p.on('console', (m) => m.type() === 'error' && errors.push(`${n}: ${m.text()} ${m.location().url}`)); p.on('dialog', (d) => d.accept()); };
+const page = async (n, w, hh, mobile) => { const c = await browser.createBrowserContext(); const p = await c.newPage(); await p.setViewport({ width: w, height: hh, isMobile: mobile, hasTouch: mobile }); watch(p, n); return p; };
+const shot = async (p, n) => {
+  const over = await p.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]);
+  await p.screenshot({ path: `shots/${n}.png` });
+  console.log(`shot ${n} overflow x,y = ${over}`);
+};
+const click = (p, text) => p.evaluate((t) => { const b = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t); if (!b) throw new Error('no button ' + t + ' in ' + document.body.innerText.slice(0, 200)); b.click(); }, text);
+const until = (p, fn, ...a) => p.waitForFunction(fn, { timeout: 20000 }, ...a);
+const check = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) process.exitCode = 1; };
+try {
+  const host = await page('host', 1280, 720);
+  await host.goto(base + 'host.html'); await until(host, () => document.querySelector('.quizzes li'));
+  if (part === 'editor') {
+  await click(host, 'New quiz'); await click(host, 'Save quiz');
+  await until(host, () => /title/.test(document.querySelector('.savebar .problem').textContent));
+  await host.type('#title', 'Test <b>quiz</b>'); await host.type('fieldset textarea', 'Is it?');
+  const o = await host.$$('.option > input'); await o[0].type('Yes'); await o[1].type('No');
+  const boxes = await host.$$eval('.tick input', (b) => b.length === 4 && b.every((x) => x.offsetWidth > 15));
+  await shot(host, 'editor'); await click(host, 'Save quiz');
+  await until(host, () => document.querySelectorAll('.quizzes li').length === 2);
+  check(await host.evaluate(() => document.body.innerText.includes('Test <b>quiz</b>')), 'editor saves, title stays text');
+  await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.innerText.includes('Test')).querySelectorAll('.quiet')[1].click());
+  await until(host, () => [...document.querySelectorAll('button')].some((b) => b.textContent === 'Delete quiz')); await click(host, 'Delete quiz');
+  await until(host, () => document.querySelectorAll('.quizzes li').length === 1); await shot(host, 'library');
+  check(boxes, 'correct boxes are visible');
+  await shot(await (async () => { const p = await page('narrow', 375, 667, true); await p.goto(base + 'host.html'); await until(p, () => document.querySelector('.quizzes li')); await click(p, 'Edit'); await until(p, () => document.querySelector('fieldset')); await p.evaluate(() => document.querySelector('fieldset').scrollIntoView()); return p; })(), 'editor-phone');
+  writeFileSync('shots/import.json', JSON.stringify({ title: 'Imported', questions: [{ text: 'q', options: [{ text: 'a', correct: true }, { text: 'b' }] }] }));
+  await (await host.$('#import')).uploadFile('shots/import.json');
+  await until(host, () => /Imported/.test(document.body.innerText)); check(true, 'import works');
+  writeFileSync('shots/bad.json', 'nope'); await (await host.$('#import')).uploadFile('shots/bad.json');
+  await until(host, () => /not a Hunch quiz/.test(document.body.innerText)); check(true, 'bad import explained');
+  const lost = await page('lost', 375, 667, true); await lost.goto(base + '?code=000001');
+  await until(lost, () => /No game with that code/.test(document.body.innerText)); check(true, 'wrong code explained');
+  } else {
+
+  await click(host, 'Play'); await until(host, () => document.querySelector('.bigcode'));
+  const code = await host.$eval('.bigcode', (e) => e.textContent);
+  const who = [['Layla', 'Too easy', ['Ice cream van', 'Pigeons', 'Mango']], ['Omar', '', ['Paper round', 'Balloons', 'Falafel']], ['Christopher Lee', 'Beginner’s luck, honestly', ['Lifeguard', '', '']]];
+  const phones = [];
+  for (const [i, [name, phrase, about]] of who.entries()) {
+    const p = await page(name, 375, 667, true); phones.push(p);
+    if (i === 0) { await p.goto(base); await until(p, () => document.querySelector('#code')); await shot(p, 'home'); await p.type('#code', code); await click(p, 'Join the game'); }
+    else await p.goto(`${base}?code=${code}`);
+    await until(p, () => document.querySelector('#name')); await click(p, 'Surprise me');
+    await p.type('#name', name); await p.type('#phrase', phrase);
+    if (i === 0) { await click(p, 'Hat'); await shot(p, 'maker'); }
+    await click(p, 'Next'); await until(p, () => document.querySelector('#about0'));
+    for (const [k, a] of about.entries()) await p.type(`#about${k}`, a);
+    if (i === 0) await shot(p, 'about');
+    await click(p, 'I’m in'); await until(p, () => document.querySelector('.reactions'));
+  }
+  await until(host, () => document.querySelectorAll('.badge').length === 3);
+  await phones[0].evaluate(() => document.querySelector('.reactions button').click());
+  await until(host, () => document.querySelector('#floaters div')); await new Promise((r) => setTimeout(r, 700)); await shot(host, 'lobby');
+  await phones[1].reload(); await until(phones[1], () => document.querySelector('.reactions'));
+  check((await host.$$('.badge')).length === 3, 'phone reload keeps the same player');
+  await host.reload(); await until(host, () => document.querySelectorAll('.badge').length === 3); check(true, 'host reload keeps the game');
+
+  await click(host, 'Start the game');
+  const taken = new Set(); let subjects = 0;
+  for (let n = 0; n < 12; n++) {
+    await until(host, () => /asking|end/.test(document.querySelector('#app').className) && !/revealed/.test(document.querySelector('#app').className));
+    if (await host.$('.podium')) break;
+    const kind = await host.evaluate(() => (/Who said/.test(document.querySelector('header p').textContent) ? 'who' : /What did/.test(document.querySelector('header p').textContent) ? 'what' : /Poll/.test(document.querySelector('header p').textContent) ? 'poll' : 'quiz'));
+    const first = !taken.has(kind); taken.add(kind);
+    if (first) await shot(host, `q-${kind}`);
+    await Promise.all(phones.map((p) => until(p, () => document.querySelector('.answering, .secret'))));
+    if (n === 1) { await host.reload(); await until(host, () => /asking/.test(document.querySelector('#app').className)); await until(host, () => document.querySelector('#tally')?.textContent === '0/3'); check(true, 'host reload mid-question: phones came back'); }
+    const secret = await Promise.all(phones.map((p) => p.$('.secret')));
+    for (const [i, p] of phones.entries()) {
+      if (secret[i]) { subjects++; if (subjects === 1) await shot(p, 'secret'); continue; }
+      if (first && !taken.has(kind + 'p')) { taken.add(kind + 'p'); await shot(p, `phone-${kind}`); }
+      await p.evaluate((k) => { const b = document.querySelectorAll('.answers button'); if (!b.length) throw new Error('phone has no answers: ' + document.querySelector('#app').className + ' | ' + document.body.innerText); b[k % b.length].click(); }, i + n);
+    }
+    await until(host, () => document.querySelector('.revealed')); if (first) await shot(host, `reveal-${kind}`);
+    if (kind === 'quiz' && first) await shot(phones[0], 'phone-result');
+    await host.evaluate(() => document.querySelector('#next').click());
+    if (kind !== 'poll') { await until(host, () => document.querySelector('.board')); await new Promise((r) => setTimeout(r, 750)); await shot(host, 'board'); await host.evaluate(() => document.querySelector('#next').click()); }
+  }
+  await until(host, () => document.querySelector('.podium')); await shot(host, 'end'); await shot(phones[0], 'phone-end');
+  check(subjects === 4, `four questions were about players (${subjects})`);
+  await click(host, 'Back to quizzes'); await until(host, () => document.querySelector('.quizzes li'));
+  await until(phones[0], () => document.querySelector('#code')); check(true, 'closing sends phones home');
+  await click(host, 'Play'); await until(host, () => document.querySelector('.bigcode'));
+  const code2 = await host.$eval('.bigcode', (e) => e.textContent);
+  await phones[0].$eval('#code', (e) => (e.value = '')); await phones[0].type('#code', code2); await click(phones[0], 'Join the game');
+  await until(phones[0], () => document.querySelector('#name')); await click(phones[0], 'Next'); await until(phones[0], () => document.querySelector('#about0')); await click(phones[0], 'I’m in');
+  await until(host, () => document.querySelectorAll('.badge').length === 1); check(true, 'same phone and host can play a second game');
+  await host.evaluate(() => document.querySelector('.badge button').click());
+  await until(phones[0], () => /removed you/.test(document.body.innerText)); check(true, 'host can remove a player');
+  }
+} catch (e) { check(false, e.stack); for (const c of browser.browserContexts()) for (const p of await c.pages()) if (p.url().startsWith('http')) console.log('STATE', await p.evaluate(() => document.querySelector('#app').className + ' | ' + document.body.innerText.replace(/\n+/g, ' / ').slice(0, 260))); }
+check(!errors.length, `no page errors ${errors.join('; ')}`);
+await browser.close(); srv?.kill();
