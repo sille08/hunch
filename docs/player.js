@@ -221,10 +221,25 @@ const card = (cls, title, detail, ...rest) =>
     h('div', { class: 'card-main' }, avatar(state.me.avatar), h('h1', { dir: 'auto' }, title), detail && h('p', { dir: 'auto' }, detail), ...rest),
     reactions());
 
+/** The hint opens while the answers are on screen, so it is filled in without redrawing them under a thumb. */
+function drawHint() {
+  const slot = document.getElementById('hint');
+  const { hint } = state.me;
+  if (!slot || !hint || slot.dataset.state === hint.state) return;
+  slot.dataset.state = hint.state;
+  if (hint.state === 'taken') {
+    slot.replaceChildren(h('p', { role: 'status', dir: 'auto' }, hint.text ? `Hint: ${hint.text}` : hint.removed.length > 1 ? 'Two wrong answers are gone.' : 'One wrong answer is gone.'));
+    app.querySelectorAll('.answers button').forEach((b, i) => (b.disabled = hint.removed.includes(i)));
+  } else {
+    slot.replaceChildren(h('button', { type: 'button', disabled: hint.state === 'waiting', onclick: () => net.send({ type: 'hint', step: state.step }) },
+      hint.state === 'waiting' ? 'Hint opens after 20 seconds' : 'Get a hint for half the points'));
+  }
+}
+
 function play() {
   const { phase, question: q, me: mine } = state;
   const key = `${state.step}:${mine.choice}`;
-  if (key === shown) return;
+  if (key === shown) return drawHint();
   shown = key;
 
   if (phase === 'lobby') return card('', `You’re in, ${mine.name}`, 'Look for yourself on the big screen. Tap below to make some noise.');
@@ -238,13 +253,14 @@ function play() {
       h('p', { class: 'ask', dir: 'auto' }, q.format === 'who' ? `${q.prompt} ${q.text}` : q.format === 'what' ? `${q.about.name}: ${q.text}` : q.text),
       h('div', { class: 'answers' }, q.options.map((o, i) =>
         h('button', { type: 'button', class: `a${i}`, onclick: () => net.send({ type: 'answer', choice: i, step: state.step }) },
-          o.avatar ? avatar(o.avatar) : shape(i), h('span', { dir: 'auto' }, o.text)))));
+          o.avatar ? avatar(o.avatar) : shape(i), h('span', { dir: 'auto' }, o.text)))),
+      mine.hint && h('div', { id: 'hint' })), drawHint();
   }
 
   if (phase === 'reveal') {
     if (q.type === 'poll') return card('', 'Thanks for voting', 'See how the room feels on the big screen.');
     if (mine.isSubject) return card(mine.gain ? 'right' : 'wrong', mine.gain ? `+${fmt(mine.gain)}` : 'They know you too well', mine.gain ? 'You fooled them.' : 'No points for your poker face this time.');
-    if (mine.gain) return card('right', `+${fmt(mine.gain)}`, mine.streak > 1 ? `${mine.streak} in a row` : 'Good guess!');
+    if (mine.gain) return card('right', `+${fmt(mine.gain)}`, mine.hinted ? 'Half points, because you took the hint.' : mine.streak > 1 ? `${mine.streak} in a row` : 'Good guess!');
     return card('wrong', mine.choice === null ? 'Too slow' : 'Not this time', `It was ${q.options.filter((o) => o.correct).map((o) => o.text).join(' or ')}.`);
   }
   if (phase === 'board') return card('', `You’re ${ordinal(mine.rank)}`, `${fmt(mine.score)} points`);

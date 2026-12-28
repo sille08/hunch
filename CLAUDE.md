@@ -11,6 +11,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 - **Free and GitHub only.** No server, no build step, no paid service. The host's browser tab runs the game and phones connect to it over WebRTC. PeerJS's free public service introduces them.
 - **The repository is public.** Never commit real quizzes, answers, keys or personal details. Anything committed can be read by players.
 - **Commit with the GitHub no-reply address**, never a personal email. Check `git config user.email` before the first commit on a new computer.
+- Hints open after 20 seconds and cost half that question's points (the owner's rule), so questions run for 40 seconds unless the quiz says otherwise.
 - Quizzes live in the host browser's `localStorage`, downloaded and uploaded as question sheets (.xlsx). Older .json exports can still be uploaded. There is no admin sign-in. Syncing quizzes between computers through a private GitHub repository was suggested but not decided.
 - Priorities the owner chose first: characters and reactions, and questions about the players. Suggested next, not decided: company logo and colours, then team battles.
 
@@ -28,7 +29,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 
 ## Rules that are easy to break
 
-- Phones must never receive the right answer, or who a question is about, before the reveal. A test covers this.
+- Phones must never receive the right answer, or who a question is about, before the reveal. A hint goes only to the player who took it. A test covers this.
 - Treat everything from a phone as untrusted. Clean it in `game.js`, and put text on screen through `h()`, never `innerHTML`.
 - Use relative links (`host.html`, not `/host.html`), because the site lives under `/hunch/`.
 - A new outside service must also be allowed in the Content-Security-Policy tag in both HTML files.
