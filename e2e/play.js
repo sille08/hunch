@@ -76,6 +76,17 @@ try {
   await until(lost, () => /No game with that code/.test(document.body.innerText)); check(true, 'wrong code explained');
   } else {
 
+  // Stands in for the host's Google script.
+  const mails = []; let mailWorks = false;
+  await host.setRequestInterception(true);
+  host.on('request', (r) => {
+    if (!r.url().startsWith('https://script.google.com/')) return r.continue();
+    const mail = JSON.parse(r.postData()); if (mailWorks) mails.push(mail);
+    r.respond({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(mailWorks ? { ok: true } : { error: 'Not today' }) });
+  });
+  await click(host, 'Results email'); await host.type('#script-url', 'https://script.google.com/macros/s/abc/exec'); await shot(host, 'results-email'); await click(host, 'Save and send a test');
+  await until(host, () => /could not send the email: Not today/.test(document.body.innerText)); mailWorks = true; await click(host, 'Save and send a test');
+  await until(host, () => /Test email sent/.test(document.body.innerText)); check(mails.length === 1, 'the results email is set up with a test, and a failure is explained'); mailWorks = false;
   await click(host, 'Play'); await until(host, () => document.querySelector('.bigcode'));
   const code = await host.$eval('.bigcode', (e) => e.textContent);
   const who = [['Layla', 'Too easy', ['Ice cream van', 'Pigeons', 'Mango']], ['Omar', '', ['Paper round', 'Balloons', 'Falafel']], ['Christopher Lee', 'Beginner’s luck, honestly', ['Lifeguard', '', '']]];
@@ -131,6 +142,14 @@ try {
     if (kind !== 'poll') { await until(host, () => document.querySelector('.board')); await new Promise((r) => setTimeout(r, 750)); await shot(host, 'board'); await host.evaluate(() => document.querySelector('#next').click()); }
   }
   await until(host, () => document.querySelector('.podium')); await shot(host, 'end'); await shot(phones[0], 'phone-end');
+  check(await phones[0].$$eval('.standings li', (l) => l.length === 3) && !!(await phones[0].$('.standings .me')), 'phones show everyone’s final place');
+  await until(host, () => /Try again/.test(document.querySelector('#email').textContent)); mailWorks = true;
+  await click(host, 'Email not sent. Try again'); await until(host, () => /emailed to you/.test(document.querySelector('#email').textContent));
+  check(mails.length === 2 && who.every(([name]) => mails[1].body.includes(name)), 'the results are emailed, after a retry, and list everyone');
+  await click(host, 'Full results'); await until(host, () => document.querySelectorAll('.results li').length === 3); await shot(host, 'results');
+  await host.reload(); await until(host, () => /emailed to you/.test(document.querySelector('#email')?.textContent)); check(mails.length === 2, 'a host reload keeps the results and does not email them twice');
+  for (const p of phones) await until(p, () => document.querySelector('#status').hidden);
+  await new Promise((r) => setTimeout(r, 1000));
   check(subjects === 4, `four questions were about players (${subjects})`);
   await click(host, 'Back to quizzes'); await until(host, () => document.querySelector('.quizzes li'));
   await until(phones[0], () => document.querySelector('#code')); check(true, 'closing sends phones home');

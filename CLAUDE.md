@@ -23,6 +23,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 - `link.js` is the phone's side: connecting, heartbeats and reconnecting.
 - `relay.js` lists the servers that help the two browsers connect. PeerJS's built-in relays are gone, so mobile data needs the host's own relay (a TURN server), set on the host page and kept in `localStorage`. Never commit its password or send it to phones.
 - `sheet.js` reads and writes the sheets without a library or a browser, so Node can test it. A mistake in a sheet must be reported by row, never dropped or guessed.
+- `results.js` writes the final results as text and emails them through a Google Apps Script that the host pastes into their own account (`SCRIPT`). The owner chose this, and only the host gets the email. The script's address stays in `localStorage`: never commit it, or send it to phones. Changing `SCRIPT` means every host must paste and deploy it again.
 - `host.js` and `player.js` draw screens from the state they receive.
 - `vendor/` and `fonts/` are copied in on purpose. The site loads nothing from other domains.
 

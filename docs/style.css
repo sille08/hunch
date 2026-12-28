@@ -77,6 +77,13 @@ textarea { resize: vertical; display: block; }
 .card-main p { font-size: 19px; max-width: 24em; }
 .reactions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding-top: 16px; }
 .reactions button { font-size: 26px; padding: 8px 0; min-height: 54px; }
+.finished .card-main { align-content: start; }
+.finished .avatar { width: min(36vw, 140px); }
+.finished .reactions { position: sticky; bottom: 0; background: inherit; padding-bottom: 12px; }
+.standings { width: 100%; display: grid; gap: 6px; text-align: start; }
+.standings li { display: grid; grid-template-columns: 2em 1fr auto; gap: 8px; background: var(--white); border-radius: 12px; padding: 10px 14px; }
+.standings strong { overflow-wrap: anywhere; }
+.standings .me { background: var(--yellow); }
 body:has(.right) { background: #9fe3c0; }
 body:has(.wrong) { background: #e6c6d4; }
 body:has(.secret) { background: var(--yellow); }
@@ -92,6 +99,7 @@ body:has(.secret) { background: var(--yellow); }
 .library { max-width: 860px; margin: auto; padding: 28px 20px 60px; display: grid; gap: 18px; }
 .library.narrow, .library.narrow form { max-width: 480px; display: grid; gap: 16px; justify-items: start; }
 .library header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+@media (min-width: 761px) { .library header .row { flex: none; } }
 .small-logo { font-size: 36px; color: var(--red); text-decoration: none; }
 .quizzes { display: grid; gap: 12px; }
 .quizzes li { background: var(--white); border-radius: 18px; padding: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -113,6 +121,8 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 .meta .field:last-child:not(:first-child) { flex: 1 1 260px; }
 .thumb { height: 96px; max-width: 100%; border-radius: 12px; }
 .tools { margin-left: -12px; }
+.steps { list-style: decimal; padding-left: 1.4em; display: grid; gap: 10px; }
+#email[role=status] { padding: 12px; }
 .savebar { position: sticky; bottom: 0; background: var(--pink); padding: 14px 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
 .savebar .problem { margin-right: auto; }
 
@@ -208,6 +218,16 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 .awards li > div { padding-bottom: 10px; }
 .awards .avatar { width: 62px; flex: none; align-self: end; margin-bottom: -4px; }
 
+/* Everyone's place, read down each column. */
+.results { height: 100%; grid-template-rows: auto minmax(0, 1fr) auto; }
+.results ol { display: grid; grid-auto-flow: column; grid-template: repeat(var(--rows), auto) / repeat(var(--columns), 1fr); gap: 4px 14px; align-content: start; overflow-y: auto; }
+.results li { display: grid; grid-template-columns: 1.6em 34px 1fr auto; align-items: center; gap: 10px; background: var(--white); border-radius: 12px; padding: 4px 14px; min-height: 46px; line-height: 1.15; }
+.results li > b, .results li span b { font: 400 20px/1 var(--title); }
+.results li strong { overflow-wrap: anywhere; }
+.results li > span:last-child { text-align: right; }
+.results li small { display: block; font-size: 13px; }
+.results .first { background: var(--yellow); }
+
 #floaters { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
 #floaters div { position: absolute; bottom: 70px; animation: rise 2.6s ease-out forwards; display: grid; justify-items: center; }
 #floaters b { font-size: 60px; line-height: 1.1; }
@@ -223,6 +243,8 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 @media (max-width: 760px) {
   .lobby, .end { grid-template: none / 1fr; gap: 24px; }
   .bar { flex-wrap: wrap; }
+  .results { height: auto; }
+  .results ol { grid-auto-flow: row; grid-template: none / 1fr; }
   .bar span { flex: 1 0 100%; }
   .stage .answers { grid-template-columns: 1fr; }
   .stage .answers > div { min-height: 64px; }
