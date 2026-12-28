@@ -11,6 +11,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 - **Free and GitHub only.** No server, no build step, no paid service. The host's browser tab runs the game and phones connect to it over WebRTC. PeerJS's free public service introduces them.
 - **The repository is public.** Never commit real quizzes, answers, keys or personal details. Anything committed can be read by players.
 - **Commit with the GitHub no-reply address**, never a personal email. Check `git config user.email` before the first commit on a new computer.
+- Hints open halfway through a question and cost half its points. Questions run for 30 seconds unless the quiz says otherwise. The owner chose all three.
 - Quizzes live in the host browser's `localStorage`, downloaded and uploaded as question sheets (.xlsx). Older .json exports can still be uploaded. There is no admin sign-in. Syncing quizzes between computers through a private GitHub repository was suggested but not decided.
 - Priorities the owner chose first: characters and reactions, and questions about the players. The owner then asked for the host to choose individuals or teams before each game. Suggested next, not decided: company logo and colours.
 
@@ -20,7 +21,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 - `room.js` runs a `Game` in the host's tab, talks to phones, and saves a snapshot to `sessionStorage` after each change so a reload continues the game. New game state must go into `snapshot()`, or a reload loses it.
 - `teams` is `null` in an individual game. A team's score is a running total of each question's average, not a sum of its players' scores, so late joiners and dropouts do not drag it down.
 - Photos are kept out of the views: an avatar carries only a `photo` id, and `room.js` sends each picture once per connection as its own message. PeerJS refuses any message over about 16 KB, which is why `PHOTO_MAX` is small.
-- A question's `picture` goes only to the big screen, through `hostView`, because it is too large for a phone message. It is stored inside the quiz, up to `PICTURE_MAX`.
+- A question's `picture` goes only to the big screen, through `hostView`, because it is too large for a phone message. It is stored inside the quiz, up to `PICTURE_MAX`. It starts blurred, by `blurAt`, which is worked out from the time left so a reload carries on. It is not a CSS animation, because those are switched off for hosts who prefer reduced motion.
 - `link.js` is the phone's side: connecting, heartbeats and reconnecting.
 - `relay.js` lists the servers that help the two browsers connect. PeerJS's built-in relays are gone, so mobile data needs the host's own relay (a TURN server), set on the host page and kept in `localStorage`. Never commit its password or send it to phones.
 - `sheet.js` reads and writes the sheets without a library or a browser, so Node can test it. A mistake in a sheet must be reported by row, never dropped or guessed.
@@ -29,7 +30,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 
 ## Rules that are easy to break
 
-- Phones must never receive the right answer, or who a question is about, before the reveal. A test covers this.
+- Phones must never receive the right answer, or who a question is about, before the reveal. A hint goes only to the player who took it. A test covers this.
 - Treat everything from a phone as untrusted. Clean it in `game.js`, and put text on screen through `h()`, never `innerHTML`.
 - Use relative links (`host.html`, not `/host.html`), because the site lives under `/hunch/`.
 - A new outside service must also be allowed in the Content-Security-Policy tag in both HTML files.

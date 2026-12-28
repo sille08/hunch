@@ -1,6 +1,7 @@
-import { MAX_TEAMS, cleanTeams } from './game.js';
+import { MAX_TEAMS, blurAt, cleanTeams } from './game.js';
 import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
 import { shrinkPicture } from './photo.js';
+import { usualSeconds } from './quiz.js';
 import { openRoom, savedRoom } from './room.js';
 import { addPhoto, avatar, fmt, h, shape } from './shared.js';
 import { sound, soundOn, toggleSound } from './sound.js';
@@ -176,7 +177,7 @@ function mobileData() {
 // ---- editor ----
 
 const blank = (type) => ({
-  type, text: '', seconds: 20, note: '',
+  type, text: '', seconds: usualSeconds(type), note: '',
   options: Array.from({ length: 4 }, (_, i) => ({ text: '', correct: type === 'quiz' && i === 0 })),
 });
 
@@ -247,6 +248,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
           q.type === 'quiz' && h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: o.correct, onchange: (e) => (o.correct = e.target.checked) }), 'Correct')))),
         h('div', { class: 'row meta' },
           field('Seconds', h('input', { type: 'number', min: 5, max: 120, value: q.seconds, oninput: (e) => (q.seconds = Number(e.target.value)) })),
+          q.type === 'quiz' && field('Hint, for half the points (optional)', h('input', { value: q.hint ?? '', maxlength: 120, dir: 'auto', placeholder: 'If empty, wrong answers are taken away', oninput: (e) => (q.hint = e.target.value) })),
           q.type === 'quiz' && field('Fun fact shown after (optional)', h('input', { value: q.note ?? '', maxlength: 200, dir: 'auto', oninput: (e) => (q.note = e.target.value) }))),
         h('div', { class: 'row tools' },
           h('button', { type: 'button', class: 'quiet', disabled: i === 0, onclick: () => move(i, -1) }, 'Move up'),
@@ -391,9 +393,16 @@ const VIEWS = {
     show('stage asking', heading(q),
       h('div', { class: 'middle' }, clock, q.about ? avatar(q.about.avatar, 'huge') : q.format === 'who' ? h('div', { class: 'mystery' }, avatar({ color: 0, body: 0 }, 'huge'), h('b', {}, '?')) : picture(q) ?? h('div'), h('div', { class: 'tally' }, h('b', { id: 'tally' }), h('span', {}, 'answered'))),
       options(q), bar(next('Show the answer')));
+    const photo = app.querySelector('.picture');
     let last;
     const tick = () => {
-      const left = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+      const ms = end - performance.now();
+      if (photo) {
+        // Squared, so it clears quickly at first and the last details come slowly. Sized to the picture, so every screen is as hard.
+        const blur = blurAt(q, ms) ** 2 * photo.clientHeight * 0.12;
+        photo.style.filter = blur ? `blur(${blur.toFixed(1)}px)` : '';
+      }
+      const left = Math.max(0, Math.ceil(ms / 1000));
       if (left === last) return;
       last = left;
       clock.textContent = left;

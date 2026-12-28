@@ -161,6 +161,13 @@ try {
     await Promise.all(phones.map((p) => until(p, () => document.querySelector('.answering, .secret'))));
     if (n === 1) { await host.reload(); await until(host, () => /asking/.test(document.querySelector('#app').className)); await until(host, () => document.querySelector('#tally')?.textContent === '0/3'); check(true, 'host reload mid-question: phones came back'); }
     const secret = await Promise.all(phones.map((p) => p.$('.secret')));
+    if (kind === 'quiz' && first) {
+      const [p] = phones; const text = () => document.querySelector('#hint').textContent;
+      check(await p.evaluate(() => document.querySelector('#hint button').disabled), 'the hint waits'); await shot(p, 'phone-hint-waiting');
+      await p.waitForFunction(() => !document.querySelector('#hint button').disabled, { timeout: 25000 }); await shot(p, 'phone-hint-open');
+      await click(p, 'Get a hint for half the points'); await until(p, () => document.querySelector('#hint p')); await shot(p, 'phone-hint-taken');
+      console.log('hint:', await p.evaluate(text)); check(!!(await phones[1].$('#hint button')), 'only the player who asked gets the hint');
+    }
     for (const [i, p] of phones.entries()) {
       if (secret[i]) { subjects++; if (subjects === 1) await shot(p, 'secret'); continue; }
       if (first && !taken.has(kind + 'p')) { taken.add(kind + 'p'); await shot(p, `phone-${kind}`); }
@@ -188,6 +195,26 @@ try {
   await until(host, () => document.querySelectorAll('.badge').length === 1); check(true, 'same phone and host can play a second game');
   await host.evaluate(() => document.querySelector('.badge button').click());
   await until(phones[0], () => /removed you/.test(document.body.innerText)); check(true, 'host can remove a player');
+  await click(host, 'End game'); await until(host, () => document.querySelector('.quizzes li'));
+
+  // A picture question: blurred at first, clear halfway through, and a reload carries on where it was.
+  const photo = await host.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 750; const x = c.getContext('2d'); x.fillStyle = '#7fb4c9'; x.fillRect(0, 0, 600, 750); x.fillStyle = '#c98b5e'; x.beginPath(); x.ellipse(300, 380, 190, 250, 0, 0, 7); x.fill(); x.fillStyle = '#222'; for (const [a, b, r] of [[230, 330, 24], [370, 330, 24], [300, 500, 50]]) { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); } return c.toDataURL('image/jpeg'); });
+  writeFileSync('shots/photo.xlsx', writeSheet({ title: 'Photo round', questions: [{ type: 'quiz', text: 'Who is this?', seconds: 16, note: '', picture: photo, options: [{ text: 'Ana', correct: true }, { text: 'Ben' }] }] }));
+  await (await host.$('#import')).uploadFile('shots/photo.xlsx'); await until(host, () => /“Photo round” is ready/.test(document.body.innerText));
+  await host.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.innerText.includes('Photo round')).querySelector('.go').click()); await until(host, () => document.querySelector('.modes')); await click(host, 'Open the game');
+  await until(host, () => document.querySelector('.bigcode'));
+  await phones[1].goto(`${base}?code=${await host.$eval('.bigcode', (e) => e.textContent)}`); await until(phones[1], () => document.querySelector('#name')); await click(phones[1], 'Join');
+  await until(host, () => document.querySelectorAll('.badge').length === 1); await click(host, 'Start the game');
+  const blur = () => host.evaluate(() => Number(/blur\(([\d.]+)px/.exec(document.querySelector('.picture').style.filter)?.[1] ?? 0));
+  await until(host, () => document.querySelector('.asking .picture')); const start = await blur(); await shot(host, 'photo-blurred');
+  await new Promise((r) => setTimeout(r, 3000)); await host.reload(); await until(host, () => document.querySelector('.asking .picture'));
+  const later = await blur(); await shot(host, 'photo-clearing');
+  check(start > 20 && later > 0 && later < start / 2, `the photo clears slowly, and a reload carries on (${start} then ${later})`);
+  await until(host, () => !document.querySelector('.picture').style.filter); const left = await host.$eval('.clock', (e) => Number(e.textContent));
+  check(left === 8, `the photo is clear halfway through (${left} s left)`); await shot(host, 'photo-clear');
+  await until(phones[1], () => document.querySelector('.answers button')); check(!(await phones[1].$('.picture')), 'the phone does not get the photo');
+  await phones[1].evaluate(() => document.querySelector('.answers button').click()); await until(host, () => document.querySelector('.revealed .picture')); await shot(host, 'photo-reveal');
   }
 } catch (e) { check(false, e.stack); for (const c of browser.browserContexts()) for (const p of await c.pages()) if (p.url().startsWith('http')) console.log('STATE', await p.evaluate(() => document.querySelector('#app').className + ' | ' + document.body.innerText.replace(/\n+/g, ' / ').slice(0, 260))); }
 check(!errors.length, `no page errors ${errors.join('; ')}`);

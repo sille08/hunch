@@ -1,8 +1,10 @@
 // Quizzes as spreadsheets: reads .xlsx and .csv, writes .xlsx. No browser screens here, so Node can run and test it.
 // An .xlsx file is a zip of XML files. Photos are separate files inside it, pinned to a row.
 
-const COLUMNS = ['Number', 'Kind', 'Question', 'Answer A', 'Answer B', 'Answer C', 'Answer D', 'Correct', 'Seconds', 'Fun fact', 'Picture'];
-const WIDTHS = [9, 18, 50, 24, 24, 24, 24, 10, 10, 40, 20];
+import { usualSeconds } from './quiz.js';
+
+const COLUMNS = ['Number', 'Kind', 'Question', 'Answer A', 'Answer B', 'Answer C', 'Answer D', 'Correct', 'Seconds', 'Hint', 'Fun fact', 'Picture'];
+const WIDTHS = [9, 18, 50, 24, 24, 24, 24, 10, 10, 40, 40, 20];
 const OTHER_NAMES = { type: 'kind', 'correct answer': 'correct', time: 'seconds', note: 'fun fact', photo: 'picture' };
 const LETTERS = 'ABCD';
 const MAX_QUESTIONS = 60;
@@ -15,9 +17,10 @@ const HELP = [
   'Question: up to 160 characters.',
   'Answer A to Answer D: up to 80 characters each. Leave C and D empty if you need only two answers.',
   'Correct: the letter of the right answer. For more than one, type A, C.',
-  'Seconds: time to answer, from 5 to 120. Empty means 20.',
+  'Seconds: time to answer, from 5 to 120. Empty means 30, or 20 for a poll.',
+  'Hint: up to 120 characters. Players can ask for it halfway through the time, for half the points. If empty, the hint takes away wrong answers instead.',
   'Fun fact: shown after the answer, up to 200 characters. You can leave it empty.',
-  'Picture: insert a photo and place it inside the row of its question. Links do not work.',
+  'Picture: insert a photo and place it inside the row of its question. Links do not work. It starts blurred and is clear halfway through the time. In a poll it is clear from the start.',
   '',
   'Quiz tab: the title, and what players are asked about themselves when they join.',
   '',
@@ -334,6 +337,7 @@ export async function readSheet(bytes, fileName = '') {
     used.add(row);
     const type = key(get('kind')) === 'poll' ? 'poll' : 'quiz';
     const note = get('fun fact');
+    const hint = get('hint');
     const seconds = get('seconds');
     const correct = get('correct');
     const photos = tab.pictures.get(row) ?? [];
@@ -344,13 +348,16 @@ export async function readSheet(bytes, fileName = '') {
     if (note.length > 200) say(`has a fun fact of ${note.length} characters. The most is 200.`);
     if (answers.filter(Boolean).length < 2) say('needs at least two answers.');
     if (seconds && !(Number(seconds) >= 5 && Number(seconds) <= 120)) say('needs a number from 5 to 120 under Seconds.');
+    if (hint.length > 120) say(`has a hint of ${hint.length} characters. The most is 120.`);
+    if (hint && type === 'poll') say('is a poll, which cannot have a hint. Clear its Hint.');
     if (photos.length > 1) say('has more than one picture. Keep one.');
     const right = type === 'poll' ? [] : rightAnswers(correct, answers);
     if (!right) say(correct ? `says the correct answer is “${correct.slice(0, 40)}”, which is not one of its answers. Type A, B, C or D.` : 'has no correct answer. Type A, B, C or D under Correct.');
     questions.push({
       type, text, note,
-      seconds: Number(seconds) || 20,
+      seconds: Number(seconds) || usualSeconds(type),
       options: answers.map((a, i) => ({ text: a, correct: !!right?.includes(i) })).filter((o) => o.text),
+      ...(hint && { hint }),
       ...(photos[0] && { picture: photos[0] }),
     });
   }
@@ -401,12 +408,12 @@ export function writeSheet({ title, questions, prompts = [], peopleRounds = 0 })
   questions.forEach((q, i) => {
     const right = q.options.flatMap((o, k) => (o.correct ? LETTERS[k] : [])).join(', ');
     // Every row gets a set height. Left to choose, some apps resize rows after placing the photos, which moves photos to the wrong question.
-    const lines = Math.max(...[[q.text, 2], [q.note, 9], ...q.options.map((o, k) => [o.text, 3 + k])].map(([t, c]) => Math.ceil(((t ?? '').length * 1.2) / WIDTHS[c]) || 1));
+    const lines = Math.max(...[[q.text, 2], [q.hint, COLUMNS.indexOf('Hint')], [q.note, COLUMNS.indexOf('Fun fact')], ...q.options.map((o, k) => [o.text, 3 + k])].map(([t, c]) => Math.ceil(((t ?? '').length * 1.2) / WIDTHS[c]) || 1));
     if (q.picture) pictures.push({ row: i + 1, data: Uint8Array.from(atob(q.picture.split(',')[1]), (c) => c.charCodeAt(0)) });
     rows.push([[
       [i + 1, NUMBER], [q.type === 'poll' ? 'Poll' : q.kind || 'Question', TEXT], [q.text, TEXT],
       ...[0, 1, 2, 3].map((k) => [q.options[k]?.text, TEXT]),
-      [q.type === 'poll' ? '' : right, TEXT], [q.seconds, NUMBER], [q.note, TEXT], ['', TEXT],
+      [q.type === 'poll' ? '' : right, TEXT], [q.seconds, NUMBER], [q.hint, TEXT], [q.note, TEXT], ['', TEXT],
     ], Math.max(q.picture ? 96 : 0, 15 * lines)]);
   });
   // Empty rows for new questions, already marked as text.

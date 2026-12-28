@@ -5,6 +5,8 @@ import { cleanPhoto } from './avatar.js';
 export const TYPES = ['quiz', 'poll'];
 export const PICTURE_MAX = 60_000; // Quizzes share about 5 MB of browser storage.
 
+export const usualSeconds = (type) => (type === 'poll' ? 20 : 30);
+
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const clamp = (v, min, max, fallback) => {
   const n = Math.round(Number(v));
@@ -29,7 +31,8 @@ export function cleanQuiz(raw) {
     if (type === 'quiz' && !options.some((o) => o.correct)) throw new Error(`${label} needs a correct answer marked.`);
     const picture = cleanPhoto(q.picture, PICTURE_MAX);
     if (q.picture && !picture) throw new Error(`${label} has a picture that cannot be used. Add it again with Edit.`);
-    return { type, text: ask, seconds: clamp(q.seconds, 5, 120, 20), note: text(q.note, 200), options, ...(picture && { picture }) };
+    const hint = type === 'quiz' ? text(q.hint, 120) : '';
+    return { type, text: ask, seconds: clamp(q.seconds, 5, 120, usualSeconds(type)), note: text(q.note, 200), options, ...(hint && { hint }), ...(picture && { picture }) };
   });
 
   const prompts = (Array.isArray(raw.prompts) ? raw.prompts : [])

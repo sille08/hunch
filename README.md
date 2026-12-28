@@ -14,7 +14,7 @@ Phones on mobile data often cannot connect directly. To let them join, open **Mo
 
 Photos are cropped and shrunk on the phone, and go only to the host's browser and the other players. They are never uploaded to a website. The host's tab forgets them when the game is closed, and each phone remembers its own for next time.
 
-Any question can have a picture, for rounds such as "guess the person". It shows on the big screen, not on the phones, and is saved inside the quiz.
+Any question can have a picture, for rounds such as "guess the person". It shows on the big screen, not on the phones, and is saved inside the quiz. The picture starts blurred and is clear halfway through the question, so guessing early earns more speed points. In a poll it is clear from the start.
 
 Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**.
 
@@ -33,6 +33,7 @@ In a team game the host names two to six teams, such as shifts or departments, a
 ## Scoring
 
 - A right answer earns 500 points, plus up to 500 for speed and up to 300 for a streak.
+- Halfway through a question, players can ask for a hint on their phone. A right answer then earns half the points. The hint is the one you wrote for that question, or if there is none, wrong answers are taken away until two answers are left. Polls and true-or-false questions without a written hint have no hint.
 - When a question is about you, you cannot answer it. You earn up to 1,000 points for the share of people who guess wrong.
 - Polls give no points.
 - In a team game, each question earns a team the average of its connected players' points, so a bigger team has no advantage.

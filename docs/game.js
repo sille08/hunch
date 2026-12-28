@@ -4,7 +4,7 @@ export const randomInt = (max) => Math.floor((crypto.getRandomValues(new Uint32A
 const randomUUID = () => crypto.randomUUID();
 
 export const INTRO_MS = 3500;
-export const PEOPLE_SECONDS = 20;
+export const PEOPLE_SECONDS = 30;
 export const MAX_PLAYERS = 100;
 export const MAX_TEAMS = 6;
 const CLOSE_MS = 5000; // A right answer this near the end counts as cutting it close.
@@ -20,6 +20,9 @@ export const REACTIONS = ['👏', '😂', '🔥', '😱', '❤️', '🤔'];
 
 const tidy = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const same = (v) => v.toLocaleLowerCase().replace(/[\p{P}\p{S}\s]+/gu, '') || v;
+
+/** How blurred a question's picture is, from 1 to 0, with `left` ms to go. It is clear halfway through. Polls are not a race, so theirs starts clear. */
+export const blurAt = (q, left) => (q.type === 'poll' ? 0 : Math.min(1, Math.max(0, left / (q.seconds * 500) - 1)));
 
 export function shuffle(list, rand = randomInt) {
   const a = [...list];
@@ -102,6 +105,13 @@ export function peopleQuestions(players, prompts, rounds, rand = randomInt) {
   return out;
 }
 
+/** Players may ask for a hint halfway through a question. */
+export const hintMs = (q) => q.seconds * 500;
+
+/** Whether a question has a hint to give: its own, or wrong answers to take away. */
+export const canHint = (q) =>
+  q.type !== 'poll' && (!!q.hint || (q.options.some((o) => o.correct) && q.options.filter((o) => !o.correct).length > 1));
+
 /** Spaces the people questions evenly between the written ones. */
 export function interleave(main, extra) {
   const out = [];
@@ -125,26 +135,29 @@ export class Game {
     this.questions = [];
     this.index = -1;
     this.answers = new Map();
+    this.clearHints();
   }
 
   // ---- surviving a reload ----
 
   snapshot() {
-    const { phase, questions, index, deadline, opened, awards, teams } = this;
+    const { phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed } = this;
     // Once the game starts `questions` holds everything, and pictures are too large to save twice.
     const quiz = phase === 'lobby' ? this.quiz : { ...this.quiz, questions: [] };
-    return { quiz, phase, questions, index, deadline, opened, awards, teams, players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
+    return { quiz, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed, hinted: [...this.hinted], players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
   }
 
-  static restore({ players, photos, answers, gains, ...rest }, options) {
+  static restore({ players, photos, answers, gains, hinted = [], ...rest }, options) {
     const g = Object.assign(new Game(rest.quiz, options), rest);
     g.players = new Map(players.map((p) => [p.id, { ...p, connected: false }]));
     g.photos = new Map(photos);
     g.answers = new Map(answers);
     g.gains = new Map(gains);
+    g.hinted = new Set(hinted);
     const left = Math.max(0, g.deadline - g.now());
     if (g.phase === 'intro') g.timer = setTimeout(() => g.openQuestion(), left);
     if (g.phase === 'question') g.timer = setTimeout(() => g.closeQuestion(), left);
+    if (g.phase === 'question') g.waitForHints();
     return g;
   }
 
@@ -201,6 +214,7 @@ export class Game {
     if (!this.players.delete(id)) return;
     this.photos.delete(id);
     this.answers.delete(id);
+    this.hinted.delete(id);
     if (this.question?.subject === id && ['intro', 'question'].includes(this.phase)) return this.nextQuestion();
     this.changed();
     this.closeIfAllIn();
@@ -247,6 +261,7 @@ export class Game {
     while (this.question?.subject && !this.players.has(this.question.subject));
     this.answers = new Map();
     this.gains = new Map();
+    this.clearHints();
     if (!this.question) {
       this.phase = 'end';
       this.rankPlayers();
@@ -267,13 +282,54 @@ export class Game {
     this.opened = this.now();
     this.deadline = this.opened + ms;
     this.timer = setTimeout(() => this.closeQuestion(), ms);
+    this.waitForHints();
     this.changed();
+  }
+
+  // ---- hints ----
+
+  clearHints() {
+    clearTimeout(this.hintTimer);
+    this.hintsOpen = false;
+    this.hinted = new Set(); // ids of players who took the hint
+    this.removed = []; // wrong answers the hint takes away, the same ones for everyone
+  }
+
+  waitForHints() {
+    if (this.hintsOpen || !canHint(this.question)) return;
+    this.hintTimer = setTimeout(() => this.openHints(), Math.max(0, this.opened + hintMs(this.question) - this.now()));
+  }
+
+  openHints() {
+    if (this.phase !== 'question' || this.hintsOpen || !canHint(this.question)) return;
+    clearTimeout(this.hintTimer);
+    this.hintsOpen = true;
+    if (!this.question.hint) {
+      const wrong = this.question.options.flatMap((o, i) => (o.correct ? [] : i));
+      this.removed = shuffle(wrong, this.rand).slice(1); // One wrong answer always stays, or the hint would be the answer.
+    }
+    this.changed();
+  }
+
+  hint(player, step) {
+    if (step !== this.step || !this.hintsOpen || this.phase !== 'question') return;
+    if (player.id === this.question.subject || this.answers.has(player.id) || this.hinted.has(player.id)) return;
+    this.hinted.add(player.id);
+    this.changed();
+  }
+
+  /** What a phone shows about the hint. The hint itself goes only to a player who took it. */
+  hintFor(p) {
+    if (this.phase !== 'question' || p.id === this.question.subject || !canHint(this.question)) return undefined;
+    if (this.hinted.has(p.id)) return { state: 'taken', text: this.question.hint, removed: this.removed };
+    return { state: this.hintsOpen ? 'open' : 'waiting' };
   }
 
   answer(player, choice, step) {
     if (this.phase !== 'question' || step !== this.step) return;
     if (player.id === this.question.subject || this.answers.has(player.id)) return;
     if (!Number.isInteger(choice) || !this.question.options[choice]) return;
+    if (this.hinted.has(player.id) && this.removed.includes(choice)) return;
     this.answers.set(player.id, { choice, ms: this.now() - this.opened });
     player.stats.answered++;
     this.changed();
@@ -292,6 +348,7 @@ export class Game {
   closeQuestion() {
     if (this.phase !== 'question') return;
     clearTimeout(this.timer);
+    clearTimeout(this.hintTimer);
     this.phase = 'reveal';
     if (this.question.type !== 'poll') this.scoreQuestion();
     this.changed();
@@ -316,7 +373,8 @@ export class Game {
       const left = q.seconds * 1000 - a.ms;
       if (left <= CLOSE_MS) p.stats.leastLeft = Math.min(p.stats.leastLeft ?? Infinity, left);
       const speed = Math.max(0, 1 - a.ms / (q.seconds * 1000));
-      this.addPoints(p, 500 + Math.round(500 * speed) + Math.min(p.streak - 1, 3) * 100);
+      const points = 500 + Math.round(500 * speed) + Math.min(p.streak - 1, 3) * 100;
+      this.addPoints(p, this.hinted.has(p.id) ? Math.round(points / 2) : points);
     }
     const subject = this.players.get(q.subject);
     if (subject) {
@@ -418,6 +476,7 @@ export class Game {
 
   destroy() {
     clearTimeout(this.timer);
+    clearTimeout(this.hintTimer);
   }
 
   // ---- what each screen is allowed to see ----
@@ -505,6 +564,8 @@ export class Game {
         id: p.id, name: p.name, avatar: p.avatar, phrase: p.phrase, score: p.score, rank: p.rank, streak: p.streak,
         choice: a ? a.choice : null,
         isSubject: !!this.question && this.question.subject === p.id,
+        hint: this.hintFor(p),
+        hinted: this.phase === 'reveal' && this.hinted.has(p.id),
         gain: this.phase === 'reveal' ? this.gains.get(p.id) ?? 0 : undefined,
       },
       players: this.players.size,
