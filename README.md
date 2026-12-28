@@ -4,7 +4,7 @@ A live party quiz for work teams. The host shows a big screen, everyone plays on
 
 ## Play
 
-1. Open the site, choose **Host a game**, and press **Play** on a quiz.
+1. Open the site, choose **Host a game**, and press **Play** on a quiz. Choose **Individuals** or **Teams**.
 2. Put that window on the big screen and keep the tab open. It runs the game, so closing it ends the game. Reloading is fine.
 3. Players scan the QR code, make a character or use their own photo, and answer a few things about themselves.
 
@@ -22,6 +22,10 @@ Quizzes are saved in the host's browser. To move one to another computer or keep
 
 When a game ends, the big screen shows the winners and awards. **Full results** lists everyone's place, points and right answers, and each phone shows the full ranking too.
 
+### Teams
+
+In a team game the host names two to six teams, such as shifts or departments, and players pick theirs when they join. The big screen lists players under their team, and the scoreboard and podium show teams. The full results also show every player. The browser remembers the last choice and the team names.
+
 ### Question sheets
 
 **Download sheet** gives you a quiz as an Excel workbook (.xlsx). Edit it in Excel or Google Sheets, save it as .xlsx, and press **Upload sheet**. A sheet with the same title replaces that quiz. The Help tab in the sheet explains each column. To add a photo to a question, insert it in that question's row. Plain .csv files work too, but cannot hold photos.
@@ -31,6 +35,7 @@ When a game ends, the big screen shows the winners and awards. **Full results** 
 - A right answer earns 500 points, plus up to 500 for speed and up to 300 for a streak.
 - When a question is about you, you cannot answer it. You earn up to 1,000 points for the share of people who guess wrong.
 - Polls give no points.
+- In a team game, each question earns a team the average of its connected players' points, so a bigger team has no advantage.
 
 ## Code
 

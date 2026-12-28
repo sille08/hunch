@@ -71,7 +71,7 @@ const net = playerLink({
 const problem = () => h('p', { id: 'problem', class: 'problem', role: 'alert' }, message);
 const show = (cls, ...nodes) => {
   app.className = cls;
-  app.replaceChildren(...nodes.flat());
+  app.replaceChildren(...nodes.flat().filter(Boolean));
   scrollTo(0, 0);
 };
 
@@ -170,7 +170,7 @@ function character() {
         }
         localStorage.setItem('hunch-me', JSON.stringify({ name: me.name, phrase: me.phrase, avatar: me.avatar, photo: me.photo }));
         message = '';
-        room.prompts.length ? aboutYou() : join();
+        room.teams ? pickTeam() : afterTeam();
       },
     },
       h('h1', {}, 'Make yourself'),
@@ -182,7 +182,21 @@ function character() {
       h('label', { for: 'phrase' }, 'Victory phrase', h('small', {}, 'Shown on the big screen when you are in the lead')),
       h('input', { id: 'phrase', maxlength: 40, autocomplete: 'off', placeholder: 'Too easy', value: me.phrase, dir: 'auto', oninput: (e) => (me.phrase = e.target.value) }),
       problem(),
-      h('button', { type: 'submit', class: 'big' }, room.prompts.length ? 'Next' : 'Join')),
+      h('button', { type: 'submit', class: 'big' }, room.teams || room.prompts.length ? 'Next' : 'Join')),
+  );
+}
+
+const afterTeam = () => (room.prompts.length ? aboutYou() : join());
+
+function pickTeam() {
+  show(
+    'setup',
+    h('form', { onsubmit: (e) => e.preventDefault() },
+      h('h1', {}, 'Pick your team'),
+      h('div', { class: 'teams' }, room.teams.map((t, i) =>
+        h('button', { type: 'button', class: `big t${t.color}`, dir: 'auto', onclick: () => ((me.team = i), afterTeam()) }, t.name))),
+      problem(),
+      h('button', { type: 'button', class: 'quiet', onclick: () => ((message = ''), character()) }, 'Back')),
   );
 }
 
@@ -198,11 +212,11 @@ function aboutYou() {
       ]),
       problem(),
       h('button', { type: 'submit', class: 'big' }, 'I’m in'),
-      h('button', { type: 'button', class: 'quiet', onclick: () => ((message = ''), character()) }, 'Back')),
+      h('button', { type: 'button', class: 'quiet', onclick: () => ((message = ''), room.teams ? pickTeam() : character()) }, 'Back')),
   );
 }
 
-const join = () => net.send({ type: 'join', name: me.name, phrase: me.phrase, avatar: me.avatar, photo: me.photo, about: room.prompts.map((_, i) => me.about[i] ?? '') }, { keep: true });
+const join = () => net.send({ type: 'join', name: me.name, phrase: me.phrase, avatar: me.avatar, photo: me.photo, team: me.team, about: room.prompts.map((_, i) => me.about[i] ?? '') }, { keep: true });
 
 // ---- during the game ----
 
@@ -222,12 +236,12 @@ const card = (cls, title, detail, ...rest) =>
     reactions());
 
 function play() {
-  const { phase, question: q, me: mine } = state;
+  const { phase, question: q, me: mine, team } = state;
   const key = `${state.step}:${mine.choice}`;
   if (key === shown) return;
   shown = key;
 
-  if (phase === 'lobby') return card('', `You’re in, ${mine.name}`, 'Look for yourself on the big screen. Tap below to make some noise.');
+  if (phase === 'lobby') return card('', `You’re in, ${mine.name}`, 'Look for yourself on the big screen. Tap below to make some noise.', team && h('p', { class: `team t${team.color}`, dir: 'auto' }, team.name));
   if (phase === 'intro') return show('play', h('div', { class: 'card-main' }, h('p', {}, `Question ${state.number} of ${state.total}`), h('h1', {}, mine.isSubject ? 'Uh-oh. This one is about you.' : q.type === 'people' ? 'This one is about someone here' : 'Look up')));
 
   if (phase === 'question') {
@@ -247,11 +261,15 @@ function play() {
     if (mine.gain) return card('right', `+${fmt(mine.gain)}`, mine.streak > 1 ? `${mine.streak} in a row` : 'Good guess!');
     return card('wrong', mine.choice === null ? 'Too slow' : 'Not this time', `It was ${q.options.filter((o) => o.correct).map((o) => o.text).join(' or ')}.`);
   }
+  if (phase === 'board' && team) return card('', `${team.name}: ${ordinal(team.rank)}`, `Your team has ${fmt(team.score)} points. You have ${fmt(mine.score)}.`);
   if (phase === 'board') return card('', `You’re ${ordinal(mine.rank)}`, `${fmt(mine.score)} points`);
   if (phase === 'end') {
-    card(`finished ${mine.rank === 1 ? 'right' : ''}`, mine.rank === 1 ? 'You won!' : `You finished ${ordinal(mine.rank)}`, `${fmt(mine.score)} points`,
-      h('h2', {}, 'Final results'),
-      h('ol', { class: 'standings' }, state.results.map((p) => h('li', { class: p.id === mine.id ? 'me' : '' }, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), h('span', {}, fmt(p.score))))),
+    const { rank } = team ?? mine;
+    const standings = (list, id) => h('ol', { class: 'standings' }, list.map((p) => h('li', { class: p.id === id ? 'me' : '' }, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), h('span', {}, fmt(p.score)))));
+    card(`finished ${rank === 1 ? 'right' : ''}`, `${team ? 'Your team' : 'You'} ${rank === 1 ? 'won!' : `finished ${ordinal(rank)}`}`,
+      team ? `You came ${ordinal(mine.rank)} of ${state.players} with ${fmt(mine.score)} points` : `${fmt(mine.score)} points`,
+      team && [h('h2', {}, 'Teams'), standings(state.teamResults, team.id)],
+      h('h2', {}, team ? 'Players' : 'Final results'), standings(state.results, mine.id),
       h('button', { type: 'button', class: 'quiet', onclick: () => (keepSession(null), (location.href = './')) }, 'Leave the game'));
   }
 }

@@ -12,12 +12,13 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 - **The repository is public.** Never commit real quizzes, answers, keys or personal details. Anything committed can be read by players.
 - **Commit with the GitHub no-reply address**, never a personal email. Check `git config user.email` before the first commit on a new computer.
 - Quizzes live in the host browser's `localStorage`, downloaded and uploaded as question sheets (.xlsx). Older .json exports can still be uploaded. There is no admin sign-in. Syncing quizzes between computers through a private GitHub repository was suggested but not decided.
-- Priorities the owner chose first: characters and reactions, and questions about the players. Suggested next, not decided: company logo and colours, then team battles.
+- Priorities the owner chose first: characters and reactions, and questions about the players. The owner then asked for the host to choose individuals or teams before each game. Suggested next, not decided: company logo and colours.
 
 ## How it fits together
 
 - `game.js` holds every rule and has no browser or network code, so it can be tested in Node. `hostView` and `playerView` decide what each screen receives.
 - `room.js` runs a `Game` in the host's tab, talks to phones, and saves a snapshot to `sessionStorage` after each change so a reload continues the game. New game state must go into `snapshot()`, or a reload loses it.
+- `teams` is `null` in an individual game. A team's score is a running total of each question's average, not a sum of its players' scores, so late joiners and dropouts do not drag it down.
 - Photos are kept out of the views: an avatar carries only a `photo` id, and `room.js` sends each picture once per connection as its own message. PeerJS refuses any message over about 16 KB, which is why `PHOTO_MAX` is small.
 - A question's `picture` goes only to the big screen, through `hostView`, because it is too large for a phone message. It is stored inside the quiz, up to `PICTURE_MAX`.
 - `link.js` is the phone's side: connecting, heartbeats and reconnecting.
@@ -41,7 +42,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 node dev.js        # preview at http://localhost:3000/host.html
 npm test           # rules, under a second
 npm install        # once, before the browser tests
-npm run test:e2e   # a full game in real Chrome with three phones, about a minute
+npm run test:e2e   # full games in real Chrome with three phones, about a minute
 ```
 
 The browser tests need Google Chrome (set `CHROME_PATH` if it is somewhere unusual) and internet access to PeerJS. Cloud environments may block that. They save screenshots in `e2e/shots`; look at them after changing a screen. To test the live site: `npm run test:e2e -- https://sille08.github.io/hunch/`.
