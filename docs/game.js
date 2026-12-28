@@ -97,10 +97,10 @@ export class Game {
   // ---- surviving a reload ----
 
   snapshot() {
-    const { phase, questions, index, deadline, opened, awards, ended } = this;
+    const { phase, questions, index, deadline, opened, awards } = this;
     // Once the game starts `questions` holds everything, and pictures are too large to save twice.
     const quiz = phase === 'lobby' ? this.quiz : { ...this.quiz, questions: [] };
-    return { quiz, phase, questions, index, deadline, opened, awards, ended, players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
+    return { quiz, phase, questions, index, deadline, opened, awards, players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
   }
 
   static restore({ players, photos, answers, gains, ...rest }, options) {
@@ -216,7 +216,6 @@ export class Game {
       this.phase = 'end';
       this.rankPlayers();
       this.awards = this.pickAwards();
-      this.ended = this.now();
       return this.changed();
     }
     this.phase = 'intro';
@@ -409,7 +408,6 @@ export class Game {
       players: players.map(card),
       answered: this.answers.size,
       guessers: this.guessers().filter((p) => p.connected || this.answers.has(p.id)).length,
-      ended: this.phase === 'end' ? this.ended : undefined,
       last: this.index >= this.questions.length - 1,
       awards: this.phase === 'end' ? this.awards.map((a) => ({ ...a, winners: a.winners.map((w) => ({ ...w, avatar: this.face(w.avatar) })) })) : undefined,
     };

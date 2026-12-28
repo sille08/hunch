@@ -1,6 +1,5 @@
 import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
 import { shrinkPicture } from './photo.js';
-import { SCRIPT, cleanScriptUrl, loadScript, resultsLink, resultsText, saveScript, sendResults, sendTest } from './results.js';
 import { openRoom, savedRoom } from './room.js';
 import { addPhoto, avatar, fmt, h, shape } from './shared.js';
 import { sound, soundOn, toggleSound } from './sound.js';
@@ -19,8 +18,6 @@ let net;
 let unsaved = false;
 let fullResults = false; // which of the two end screens is showing
 let celebrated = false;
-let mail = ''; // sending, sent or failed
-const MAILED = 'hunch-results-mailed';
 addEventListener('beforeunload', (e) => unsaved && e.preventDefault());
 
 const show = (cls, ...nodes) => {
@@ -55,7 +52,7 @@ async function library(note = '', good = '') {
   });
   show('library',
     h('header', {}, h('a', { href: './', class: 'logo small-logo' }, 'Front Office Games'),
-      h('div', { class: 'row' }, file, h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => resultsEmail() }, 'Results email'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Upload sheet'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
+      h('div', { class: 'row' }, file, h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Upload sheet'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
     h('h1', {}, 'What are we playing?'), problem, done,
     quizzes.length
       ? h('ul', { class: 'quizzes' }, quizzes.map((q) =>
@@ -107,65 +104,6 @@ function mobileData() {
       field('Server address', address), field('Username', username), field('Password', credential), problem,
       h('div', { class: 'row' }, save, relay && h('button', { type: 'button', class: 'quiet', onclick: () => (saveRelay(null), library()) }, 'Remove relay'))),
     h('p', {}, 'These details are saved in this browser only. They are never sent to players.'));
-}
-
-// ---- results email ----
-
-function resultsEmail() {
-  const current = loadScript();
-  const problem = h('p', { class: 'problem', role: 'alert' });
-  const address = h('input', { id: 'script-url', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'https://script.google.com/macros/s/…/exec', value: current ?? '' });
-  const save = h('button', { type: 'submit', class: 'go' }, 'Save and send a test');
-  const b = (text) => h('strong', {}, text);
-  show('library',
-    h('header', {}, h('h1', {}, 'Results email'), h('button', { type: 'button', class: 'quiet', onclick: () => library() }, 'Back')),
-    h('p', {}, 'Get the final results by email after every game. A small script in your own Google account sends them, and only to you. Set it up once on this computer:'),
-    h('ol', { class: 'steps' },
-      h('li', {}, h('a', { href: 'https://script.google.com/home/projects/create', target: '_blank', rel: 'noopener' }, 'Open a new Google script'), ' and sign in with the account that should get the email.'),
-      h('li', {}, copyButton('Copy the script', () => SCRIPT, 'small'), ' Delete what is in the editor, paste this instead, and press the save icon.'),
-      h('li', {}, 'Press ', b('Deploy'), ', then ', b('New deployment'), '. Press the gear and choose ', b('Web app'), '.'),
-      h('li', {}, 'Set ', b('Execute as'), ' to ', b('Me'), ' and ', b('Who has access'), ' to ', b('Anyone'), ', then press ', b('Deploy'), '.'),
-      h('li', {}, 'Press ', b('Authorize access'), ' and pick your account. Google warns that it has not checked this script, because it is your own. Press ', b('Advanced'), ', then the link to continue, then ', b('Allow'), '.'),
-      h('li', {}, 'Copy the ', b('Web app'), ' address and paste it here.')),
-    h('form', {
-      class: 'questions',
-      async onsubmit(e) {
-        e.preventDefault();
-        problem.textContent = '';
-        save.disabled = true;
-        save.textContent = 'Sending a test…';
-        try {
-          const url = cleanScriptUrl(address.value);
-          await sendTest(url);
-          if (!save.isConnected) return; // They pressed Back while it was sending.
-          saveScript(url);
-          library('', 'Test email sent. Check your inbox, and the spam folder too. Results will now arrive after every game.');
-        } catch (err) {
-          problem.textContent = err.message;
-          save.disabled = false;
-          save.textContent = 'Save and send a test';
-        }
-      },
-    },
-      h('label', { class: 'field' }, h('span', {}, 'Web app address'), address), problem,
-      h('div', { class: 'row' }, save, current && h('button', { type: 'button', class: 'quiet', onclick: () => (saveScript(null), library('', 'Results will no longer be emailed.')) }, 'Stop emailing results'))),
-    h('p', {}, 'Keep this address to yourself: anyone who has it can send you emails through the script. It is saved in this browser only and never sent to players.'));
-}
-
-function copyButton(label, text, cls = 'quiet') {
-  const button = h('button', {
-    type: 'button', class: cls,
-    async onclick() {
-      try {
-        await navigator.clipboard.writeText(text());
-        button.textContent = 'Copied';
-      } catch {
-        button.textContent = 'Could not copy';
-      }
-      setTimeout(() => (button.textContent = label), 2000);
-    },
-  }, label);
-  return button;
 }
 
 // ---- editor ----
@@ -421,48 +359,13 @@ const VIEWS = {
         i === 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : '', avatar(p.avatar), h('div', {}, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), h('span', {}, fmt(p.score)))))),
       h('section', { class: 'awards' }, h('h1', {}, podium[0] ? `${podium.filter((p) => p.rank === 1).map((p) => p.name).join(' and ')} win${podium.filter((p) => p.rank === 1).length > 1 ? '' : 's'}!` : 'That’s all'),
         state.awards.length > 0 && h('ul', {}, state.awards.map((a) => h('li', {}, a.winners.map((w) => avatar(w.avatar)), h('div', {}, h('h2', {}, a.title), h('p', { dir: 'auto' }, `${a.winners.map((w) => w.name).join(' and ')}. ${a.detail}`)))))),
-      bar(...endButtons('Full results')));
-    if (celebrated) return;
+      bar(switchResults('Full results')));
+    if (!celebrated) sound('win');
     celebrated = true;
-    sound('win');
-    if (loadScript()) emailResults();
   },
 };
 
-const playedAt = () => new Date(state.ended).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' });
-
-/** Emails the results once per game. Reloading this screen does not send them again. */
-async function emailResults() {
-  const id = `${room.code}-${state.ended}`;
-  const status = (value) => {
-    if (id !== `${room?.code}-${state?.ended}`) return; // The host has moved on to another game.
-    mail = value;
-    document.getElementById('email')?.replaceWith(emailButton());
-  };
-  if (sessionStorage.getItem(MAILED) === id) return status('sent');
-  status('sending');
-  try {
-    await sendResults(loadScript(), state, playedAt(), id);
-    sessionStorage.setItem(MAILED, id);
-    status('sent');
-  } catch (e) {
-    console.warn(e.message);
-    status('failed');
-  }
-}
-
-function emailButton() {
-  // Without the Google script, a ready-written email opens beside the game. Some browsers show webmail in the same tab.
-  if (!loadScript()) return h('a', { id: 'email', class: 'button', target: '_blank', rel: 'noopener', href: resultsLink(state, playedAt()) }, 'Email results');
-  if (mail === 'failed') return h('button', { type: 'button', id: 'email', onclick: emailResults }, 'Email not sent. Try again');
-  return h('strong', { id: 'email', role: 'status' }, mail === 'sent' ? 'Results emailed to you' : 'Emailing the results…');
-}
-
-const endButtons = (other) => [
-  copyButton('Copy results', () => resultsText(state, playedAt())),
-  emailButton(),
-  h('button', { type: 'button', id: 'next', class: 'go', onclick: () => ((fullResults = !fullResults), VIEWS.end()) }, other),
-];
+const switchResults = (label) => h('button', { type: 'button', id: 'next', class: 'go', onclick: () => ((fullResults = !fullResults), VIEWS.end()) }, label);
 
 /** Everyone's place. Up to 40 players fit at once; the list scrolls inside itself beyond that. */
 function results() {
@@ -472,7 +375,7 @@ function results() {
     h('ol', { tabindex: '0', 'aria-label': 'Final results', style: `--columns:${columns};--rows:${Math.ceil(players.length / columns)}` }, players.map((p) =>
       h('li', { class: p.rank === 1 ? 'first' : '' }, h('b', {}, p.rank), avatar(p.avatar), h('strong', { dir: 'auto' }, p.name),
         h('span', {}, h('b', {}, fmt(p.score)), h('small', {}, `${p.right} right`))))),
-    bar(...endButtons('Show the winners')));
+    bar(switchResults('Show the winners')));
 }
 
 const picture = (q) => (q.picture ? h('img', { class: 'picture', src: q.picture, alt: 'Picture for this question' }) : null);

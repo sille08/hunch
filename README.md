@@ -22,10 +22,6 @@ Quizzes are saved in the host's browser. To move one to another computer or keep
 
 When a game ends, the big screen shows the winners and awards. **Full results** lists everyone's place, points and right answers, and each phone shows the full ranking too.
 
-To get the results by email after every game, open **Results email** on the host page and follow the steps once. A small script in your own Google account sends them, and only to you. Its address stays in that browser. If an email fails, the results screen offers to try again.
-
-Without that setup, **Email results** opens your mail app with the results already written. **Copy results** copies the same text. The results are gone once you leave that screen.
-
 ### Question sheets
 
 **Download sheet** gives you a quiz as an Excel workbook (.xlsx). Edit it in Excel or Google Sheets, save it as .xlsx, and press **Upload sheet**. A sheet with the same title replaces that quiz. The Help tab in the sheet explains each column. To add a photo to a question, insert it in that question's row. Plain .csv files work too, but cannot hold photos.
@@ -45,7 +41,6 @@ There is no server and no build step. GitHub Pages serves the `docs` folder.
 - `docs/link.js`: the phone's side of that connection
 - `docs/relay.js`: finding a route between the two, with the host's optional relay
 - `docs/host.js`, `docs/player.js`: the screens
-- `docs/results.js`: the final results as text, and emailing them
 - `docs/photo.js`: crops and shrinks players' photos and question pictures
 - `docs/store.js`, `docs/quiz.js`: saving and checking quizzes
 - `docs/vendor`, `docs/fonts`: PeerJS and qrcode-generator (MIT), Bagel Fat One and Figtree (OFL)
