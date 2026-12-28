@@ -1,0 +1,14 @@
+{
+  "name": "hunch",
+  "version": "0.2.0",
+  "private": true,
+  "description": "A live party quiz for work teams, where some of the questions are about the people in the room.",
+  "type": "module",
+  "scripts": {
+    "start": "node dev.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

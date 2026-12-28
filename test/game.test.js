@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Game, interleave, peopleQuestions } from '../docs/game.js';
+import { cleanQuiz } from '../docs/quiz.js';
+
+const quiz = (extra = {}) =>
+  cleanQuiz({
+    title: 'T',
+    prompts: ['First job?'],
+    peopleRounds: 0,
+    questions: [
+      { type: 'quiz', text: 'Q1', seconds: 10, options: [{ text: 'yes', correct: true }, { text: 'no' }] },
+      { type: 'quiz', text: 'Q2', seconds: 10, options: [{ text: 'yes', correct: true }, { text: 'no' }] },
+    ],
+    ...extra,
+  });
+
+function setup(t, q, names) {
+  const clock = { t: 1000 };
+  const g = new Game(q, { now: () => clock.t });
+  t.after(() => g.destroy());
+  const players = names.map(([name, ...about]) => g.join({ name, about }));
+  return { g, clock, players };
+}
+
+test('scores speed, resets streaks, and closes once everyone has answered', (t) => {
+  const { g, clock, players: [a, b] } = setup(t, quiz(), [['Ana'], ['Ben']]);
+  g.next('lobby:-1');
+  g.openQuestion();
+  clock.t += 5000;
+  g.answer(a, 0, g.step);
+  assert.equal(g.phase, 'question');
+  g.answer(b, 1, g.step);
+  assert.equal(g.phase, 'reveal');
+  assert.equal(a.score, 750);
+  assert.equal(b.score, 0);
+  assert.deepEqual([a.rank, b.rank], [1, 2]);
+
+  g.next(g.step);
+  g.next(g.step);
+  g.openQuestion();
+  g.answer(a, 0, g.step);
+  g.answer(b, 0, g.step);
+  assert.equal(a.score, 750 + 1100, 'second right answer in a row earns a bonus');
+  assert.equal(b.score, 1000);
+});
+
+test('a double click, a second answer and a stale answer are ignored', (t) => {
+  const { g, players: [a] } = setup(t, quiz(), [['Ana'], ['Ben']]);
+  g.next('lobby:-1');
+  g.next('lobby:-1');
+  assert.equal(g.step, 'intro:0');
+  g.answer(a, 0, 'question:0');
+  assert.equal(g.answers.size, 0, 'no answers before the question opens');
+  g.openQuestion();
+  g.answer(a, 1, g.step);
+  g.answer(a, 0, g.step);
+  assert.equal(g.answers.get(a.id).choice, 1);
+  g.next(g.step);
+  g.next('question:0');
+  assert.equal(g.phase, 'reveal');
+});
+
+test('screens never receive the right answer, or who it is about, before the reveal', (t) => {
+  const { g, players: [a] } = setup(t, quiz({ questions: [], peopleRounds: 2 }), [['Ana', 'baker'], ['Ben']]);
+  g.next('lobby:-1');
+  g.openQuestion();
+  assert.equal(g.question.format, 'who');
+  for (const view of [g.hostView(), g.playerView(g.guessers()[0])]) {
+    assert.ok(view.question.options.every((o) => o.correct === undefined && o.count === undefined));
+    assert.equal(view.question.about, undefined);
+  }
+  assert.equal(g.playerView(a).me.isSubject, true);
+});
+
+test('the subject cannot answer and earns points for fooling people', (t) => {
+  const { g, players } = setup(t, quiz({ questions: [], peopleRounds: 1 }), [['Ana', 'baker'], ['Ben'], ['Cat']]);
+  const [a, b, c] = players;
+  g.next('lobby:-1');
+  g.openQuestion();
+  const right = g.question.options.findIndex((o) => o.correct);
+  g.answer(a, right, g.step);
+  assert.equal(g.answers.size, 0);
+  g.answer(b, right, g.step);
+  g.answer(c, (right + 1) % 3, g.step);
+  assert.equal(g.phase, 'reveal');
+  assert.deepEqual([a.score, b.score, c.score], [500, 1000, 0]);
+});
+
+test('people questions have exactly one right option and spread over players', () => {
+  const people = ['Ana', 'Ben', 'Cat', 'Dan', 'Eve'].map((name, i) => ({ id: name, name, avatar: {}, about: [['Baker', 'baker!', 'Pilot', 'Nurse', ''][i]] }));
+  for (let n = 0; n < 200; n++) {
+    const qs = peopleQuestions(people, ['First job?'], 4);
+    assert.equal(qs.length, 4);
+    assert.equal(new Set(qs.map((q) => q.subject)).size, 4);
+    for (const q of qs) {
+      assert.equal(q.options.filter((o) => o.correct).length, 1);
+      assert.ok(q.options.length >= 2);
+      if (q.subject === 'Ana' && q.format === 'who') assert.ok(!q.options.some((o) => o.text === 'Ben'), 'Ben gave the same answer');
+    }
+  }
+});
+
+test('removing the person a question is about moves on instead of getting stuck', (t) => {
+  const { g } = setup(t, quiz({ questions: [], peopleRounds: 2 }), [['Ana', 'baker'], ['Ben', 'pilot'], ['Cat', 'nurse']]);
+  g.next('lobby:-1');
+  g.openQuestion();
+  g.kick(g.question.subject);
+  assert.equal(g.step, 'intro:1');
+  g.kick(g.question.subject);
+  assert.equal(g.phase, 'end');
+});
+
+test('a player who drops out does not hold up the room', (t) => {
+  const { g, players: [a, b] } = setup(t, quiz(), [['Ana'], ['Ben']]);
+  g.next('lobby:-1');
+  g.openQuestion();
+  g.answer(a, 0, g.step);
+  g.setConnected(b, false);
+  assert.equal(g.phase, 'reveal');
+});
+
+test('polls give no points and skip the scoreboard', (t) => {
+  const poll = { type: 'poll', text: 'P', options: [{ text: 'a', correct: true }, { text: 'b' }] };
+  const { g, players: [a] } = setup(t, quiz({ questions: [poll] }), [['Ana']]);
+  g.next('lobby:-1');
+  g.openQuestion();
+  g.answer(a, 0, g.step);
+  assert.equal(a.score, 0);
+  assert.equal(g.hostView().question.options[0].correct, undefined);
+  g.next(g.step);
+  assert.equal(g.phase, 'end');
+});
+
+test('a reloaded host picks the game up where it was', (t) => {
+  const { g, clock, players: [a, b] } = setup(t, quiz(), [['Ana'], ['Ben']]);
+  g.next('lobby:-1');
+  g.openQuestion();
+  clock.t += 2000;
+  g.answer(a, 0, g.step);
+  const back = Game.restore(JSON.parse(JSON.stringify(g.snapshot())), { now: () => clock.t });
+  t.after(() => back.destroy());
+  assert.equal(back.hostView().remaining, 8000);
+  back.setConnected(back.byToken(a.token), true);
+  const ben = back.byToken(b.token);
+  back.setConnected(ben, true);
+  back.answer(ben, 1, back.step);
+  assert.equal(back.phase, 'reveal');
+  assert.equal(back.byToken(a.token).score, 900);
+});
+
+test('names are unique, and bad avatar data falls back to defaults', (t) => {
+  const { g } = setup(t, quiz(), [['Ana']]);
+  assert.throws(() => g.join({ name: ' ana ' }), /already uses/);
+  assert.throws(() => g.join({ name: '  ' }), /name first/);
+  assert.equal(g.join({ name: 'X', avatar: { color: '"><script>' } }).avatar.color, 0);
+});
+
+test('interleave keeps every question, in order', () => {
+  assert.deepEqual(interleave([1, 2, 3, 4], ['a', 'b']), [1, 2, 'a', 3, 4, 'b']);
+  assert.deepEqual(interleave([], ['a', 'b']), ['a', 'b']);
+  assert.deepEqual(interleave([1], ['a', 'b', 'c']), [1, 'a', 'b', 'c']);
+});
+
+test('quizzes with missing pieces are refused with a readable reason', () => {
+  assert.throws(() => cleanQuiz({ title: '' }), /title/);
+  assert.throws(() => cleanQuiz({ title: 'x', questions: [] }), /at least one question/);
+  assert.throws(() => cleanQuiz({ title: 'x', questions: [{ text: 'q', options: [{ text: 'a' }, { text: 'b' }] }] }), /correct answer/);
+});

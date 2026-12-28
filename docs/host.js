@@ -1,0 +1,320 @@
+import { openRoom, savedRoom } from './room.js';
+import { avatar, fmt, h, shape } from './shared.js';
+import { sound, soundOn, toggleSound } from './sound.js';
+import { deleteQuiz, exportQuiz, importQuiz, listQuizzes, loadQuiz, saveQuiz } from './store.js';
+
+const app = document.getElementById('app');
+const status = document.getElementById('status');
+const floaters = document.getElementById('floaters');
+
+let room = null;
+let state = null;
+let shown = '';
+let seen = new Set();
+let ticker;
+let net;
+let unsaved = false;
+addEventListener('beforeunload', (e) => unsaved && e.preventDefault());
+
+const show = (cls, ...nodes) => {
+  clearInterval(ticker);
+  app.className = cls;
+  app.replaceChildren(...nodes.flat().filter(Boolean));
+  scrollTo(0, 0);
+};
+
+const shortUrl = () => room.joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+// ---- library ----
+
+async function library(note = '') {
+  const quizzes = await listQuizzes();
+  const problem = h('p', { id: 'problem', class: 'problem', role: 'alert' }, note);
+  const file = h('input', {
+    id: 'import', type: 'file', accept: '.json,application/json', hidden: true,
+    async onchange() {
+      try {
+        await importQuiz(file.files[0]);
+        library();
+      } catch (e) {
+        problem.textContent = e.message;
+        file.value = '';
+      }
+    },
+  });
+  show('library',
+    h('header', {}, h('a', { href: './', class: 'logo small-logo' }, 'Hunch'),
+      h('div', { class: 'row' }, file, h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Import quiz'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
+    h('h1', {}, 'What are we playing?'), problem,
+    quizzes.length
+      ? h('ul', { class: 'quizzes' }, quizzes.map((q) =>
+          h('li', {},
+            h('div', {}, h('h2', { dir: 'auto' }, q.title), h('p', {}, `${q.questions.length} question${q.questions.length === 1 ? '' : 's'}${q.peopleRounds ? `, plus up to ${q.peopleRounds} about the players` : ''}`)),
+            h('button', { type: 'button', class: 'quiet', onclick: () => exportQuiz(q) }, 'Export'),
+            h('button', { type: 'button', class: 'quiet', onclick: async () => editor(q.id, await loadQuiz(q.id)) }, 'Edit'),
+            h('button', { type: 'button', class: 'go', onclick: async (e) => ((e.target.disabled = true), live({ quiz: await loadQuiz(q.id) })) }, 'Play'))))
+      : h('p', { class: 'empty' }, 'No quizzes yet. Make your first one.'),
+    h('p', {}, 'Quizzes are saved in this browser only. Export the ones you want to keep safe or share.'));
+}
+
+// ---- editor ----
+
+const blank = (type) => ({
+  type, text: '', seconds: 20, note: '',
+  options: Array.from({ length: 4 }, (_, i) => ({ text: '', correct: type === 'quiz' && i === 0 })),
+});
+
+function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
+  const quiz = existing ?? {
+    title: '', peopleRounds: 4, questions: [blank('quiz')],
+    prompts: ['What was your first ever job?', 'What small thing scares you more than it should?', 'What would you happily eat every day?'],
+  };
+  const list = h('div', { class: 'questions' });
+  const prompts = h('div', { class: 'prompts' });
+  const problem = h('p', { class: 'problem', role: 'alert' });
+  const touch = () => (unsaved = true);
+  const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
+
+  const drawPrompts = () =>
+    prompts.replaceChildren(
+      ...quiz.prompts.map((p, i) => h('div', { class: 'row' },
+        h('input', { value: p, maxlength: 100, dir: 'auto', 'aria-label': `Player prompt ${i + 1}`, oninput: (e) => (quiz.prompts[i] = e.target.value) }),
+        h('button', { type: 'button', class: 'quiet', 'aria-label': `Remove player prompt ${i + 1}`, onclick: () => (quiz.prompts.splice(i, 1), touch(), drawPrompts()) }, 'Remove'))),
+      quiz.prompts.length < 6 ? h('button', { type: 'button', class: 'small', onclick: () => (quiz.prompts.push(''), touch(), drawPrompts(), prompts.querySelector('.row:last-of-type input').focus()) }, 'Add a prompt') : '');
+
+  const move = (i, by) => {
+    const [q] = quiz.questions.splice(i, 1);
+    quiz.questions.splice(i + by, 0, q);
+    touch();
+    drawQuestions();
+    list.children[i + by].scrollIntoView({ block: 'nearest' });
+  };
+
+  const drawQuestions = () =>
+    list.replaceChildren(...quiz.questions.map((q, i) => {
+      while (q.options.length < 4) q.options.push({ text: '', correct: false });
+      return h('fieldset', {},
+        h('legend', {}, `${i + 1}. ${q.type === 'poll' ? 'Poll' : 'Question'}`),
+        h('textarea', { rows: 2, maxlength: 160, dir: 'auto', 'aria-label': `Text of question ${i + 1}`, placeholder: q.type === 'poll' ? 'Ask for an opinion' : 'Ask something', oninput: (e) => (q.text = e.target.value) }, q.text),
+        h('div', { class: 'options' }, q.options.map((o, k) => h('div', { class: `option a${k}` }, shape(k),
+          h('input', { value: o.text, maxlength: 80, dir: 'auto', 'aria-label': `Answer ${k + 1}`, placeholder: k < 2 ? `Answer ${k + 1}` : `Answer ${k + 1} (optional)`, oninput: (e) => (o.text = e.target.value) }),
+          q.type === 'quiz' && h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: o.correct, onchange: (e) => (o.correct = e.target.checked) }), 'Correct')))),
+        h('div', { class: 'row meta' },
+          field('Seconds', h('input', { type: 'number', min: 5, max: 120, value: q.seconds, oninput: (e) => (q.seconds = Number(e.target.value)) })),
+          q.type === 'quiz' && field('Fun fact shown after (optional)', h('input', { value: q.note ?? '', maxlength: 200, dir: 'auto', oninput: (e) => (q.note = e.target.value) }))),
+        h('div', { class: 'row tools' },
+          h('button', { type: 'button', class: 'quiet', disabled: i === 0, onclick: () => move(i, -1) }, 'Move up'),
+          h('button', { type: 'button', class: 'quiet', disabled: i === quiz.questions.length - 1, onclick: () => move(i, 1) }, 'Move down'),
+          h('button', { type: 'button', class: 'quiet', onclick: () => (quiz.questions.splice(i, 1), touch(), drawQuestions()) }, 'Remove')));
+    }));
+
+  const add = (type) => {
+    quiz.questions.push(blank(type));
+    touch();
+    drawQuestions();
+    list.lastElementChild.querySelector('textarea').focus();
+  };
+
+  drawPrompts();
+  drawQuestions();
+  unsaved = false;
+  show('library editor',
+    h('form', {
+      oninput: () => (touch(), (problem.textContent = '')),
+      async onsubmit(e) {
+        e.preventDefault();
+        try {
+          await saveQuiz(id, quiz);
+          unsaved = false;
+          library();
+        } catch (err) {
+          problem.textContent = err.message;
+        }
+      },
+    },
+      h('header', {}, h('h1', {}, existing ? 'Edit quiz' : 'New quiz'),
+        h('button', { type: 'button', class: 'quiet', onclick: () => (!unsaved || confirm('Leave without saving?')) && ((unsaved = false), library()) }, 'Cancel')),
+      field('Title', h('input', { id: 'title', value: quiz.title, maxlength: 60, dir: 'auto', oninput: (e) => (quiz.title = e.target.value) })),
+      h('section', { class: 'about' },
+        h('h2', {}, 'About the players'),
+        h('p', {}, 'Everyone answers these while joining. Hunch turns the answers into “who said this?” questions and mixes them in.'),
+        prompts,
+        field('How many of these questions to ask', h('input', { type: 'number', min: 0, max: 20, value: quiz.peopleRounds, oninput: (e) => (quiz.peopleRounds = Number(e.target.value)) }))),
+      h('h2', {}, 'Questions'), list,
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => add('quiz') }, 'Add a question'), h('button', { type: 'button', onclick: () => add('poll') }, 'Add a poll')),
+      h('div', { class: 'savebar' }, problem,
+        existing && h('button', {
+          type: 'button', class: 'quiet',
+          async onclick() {
+            if (!confirm(`Delete “${quiz.title}”? This cannot be undone.`)) return;
+            await deleteQuiz(id);
+            unsaved = false;
+            library();
+          },
+        }, 'Delete quiz'),
+        h('button', { type: 'submit', class: 'go' }, 'Save quiz'))));
+}
+
+// ---- live game ----
+
+function live(source) {
+  if (source.quiz) {
+    status.hidden = false;
+    status.textContent = 'Opening the room…';
+  }
+  net = openRoom({
+    ...source,
+    onStatus(text) {
+      status.hidden = !text;
+      status.textContent = text ?? '';
+    },
+    onMessage(m) {
+      if (m.type === 'hosting') {
+        room = m;
+        shown = '';
+      } else if (m.type === 'state') {
+        state = m;
+        draw();
+      } else if (m.type === 'reaction') float(m);
+      else if (m.type === 'closed') leave(m.reason);
+    },
+  });
+}
+
+function leave(note = '') {
+  room = state = null;
+  shown = '';
+  seen = new Set();
+  library(note);
+}
+
+function float({ emoji, name, avatar: a }) {
+  if (floaters.childElementCount > 40) return;
+  const node = h('div', { style: `left:${4 + Math.random() * 84}%` }, h('b', {}, emoji), h('span', {}, avatar(a), name));
+  floaters.append(node);
+  setTimeout(() => node.remove(), 2600);
+}
+
+const next = (label, extra = {}) => h('button', { type: 'button', id: 'next', class: 'go', onclick: () => net.send({ type: 'next', step: state.step }), ...extra }, label);
+
+function bar(...right) {
+  const mute = h('button', { type: 'button', class: 'quiet', onclick: () => (mute.textContent = toggleSound() ? 'Sound on' : 'Sound off') }, soundOn() ? 'Sound on' : 'Sound off');
+  return h('footer', { class: 'bar' },
+    h('span', {}, ['lobby', 'end'].includes(state.phase) ? state.title : `Join at ${shortUrl()} with ${room.code}`),
+    h('button', { type: 'button', class: 'quiet', onclick: () => (state.phase === 'end' || confirm('End this game for everyone?')) && (net.send({ type: 'finish' }), leave()) }, state.phase === 'end' ? 'Back to quizzes' : 'End game'),
+    mute, ...right);
+}
+
+const badge = (p) =>
+  h('li', { class: `badge${p.connected ? '' : ' away'}` },
+    h('button', { type: 'button', title: `Remove ${p.name}`, 'aria-label': `Remove ${p.name}`, onclick: () => confirm(`Remove ${p.name} from the game?`) && net.send({ type: 'kick', id: p.id }) },
+      h('small', {}, 'Hello, I’m'), avatar(p.avatar), h('strong', { dir: 'auto' }, p.name)));
+
+const VIEWS = {
+  lobby() {
+    show('stage lobby',
+      h('section', { class: 'ticket' },
+        h('p', {}, 'Go to ', h('strong', {}, shortUrl())),
+        h('p', { class: 'bigcode', 'aria-label': `Game code ${room.code}` }, room.code.slice(0, 3), h('span', {}, room.code.slice(3))),
+        h('img', { src: room.qr, alt: 'QR code that opens the join page', width: 240, height: 240 }),
+        h('p', {}, 'or scan with your phone')),
+      h('section', { class: 'people' }, h('h1', { id: 'count' }), h('ul', { id: 'badges' })),
+      bar(next('Start the game')));
+  },
+  intro() {
+    const q = state.question;
+    show('stage intro', h('div', { class: 'centre' },
+      h('p', {}, `Question ${state.number} of ${state.total}`),
+      q.about && avatar(q.about.avatar, 'huge'),
+      q.type === 'people' && h('p', { class: 'kicker' }, q.format === 'who' ? `Who said this? ${q.prompt}` : `What did ${q.about.name} say?`),
+      h('h1', { dir: 'auto' }, q.text),
+      h('div', { class: 'fuse' }, h('i', { style: `animation-duration:${state.remaining}ms` }))), bar());
+    sound('intro');
+  },
+  question() {
+    const q = state.question;
+    const clock = h('div', { class: 'clock', role: 'timer' });
+    const end = performance.now() + state.remaining;
+    show('stage asking', heading(q),
+      h('div', { class: 'middle' }, clock, q.about ? avatar(q.about.avatar, 'huge') : q.format === 'who' ? h('div', { class: 'mystery' }, avatar({ color: 0, body: 0 }, 'huge'), h('b', {}, '?')) : h('div'), h('div', { class: 'tally' }, h('b', { id: 'tally' }), h('span', {}, 'answered'))),
+      options(q), bar(next('Show the answer')));
+    let last;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+      if (left === last) return;
+      last = left;
+      clock.textContent = left;
+      clock.classList.toggle('hurry', left <= 5);
+      if (left <= 5 && left > 0) sound('tick');
+    };
+    tick();
+    ticker = setInterval(tick, 100);
+  },
+  reveal() {
+    const q = state.question;
+    const who = q.type === 'people' && q.about;
+    show('stage asking revealed', heading(q),
+      h('div', { class: 'middle' }, who && avatar(who.avatar, 'huge'), (who || q.note) && h('p', { class: 'note', dir: 'auto' }, who ? (q.format === 'who' ? `It was ${who.name}!` : `${who.name} said “${q.options.find((o) => o.correct).text}”`) : q.note)),
+      options(q), bar(next(q.type !== 'poll' ? 'Show the scores' : state.last ? 'Show the winners' : 'Next question')));
+    sound('reveal');
+  },
+  board() {
+    const top = state.players.slice(0, 6);
+    const best = Math.max(1, top[0]?.score ?? 1);
+    show('stage board', h('h1', {}, 'The scores so far'),
+      h('ol', {}, top.map((p) => h('li', { class: p.rank === 1 ? 'first' : '' }, h('b', {}, p.rank), avatar(p.avatar),
+        h('div', {},
+          h('p', {}, h('strong', { dir: 'auto' }, p.name),
+            p.rank === 1 && p.score > 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : p.streak > 2 ? h('em', {}, `${p.streak} in a row`) : p.prevRank > p.rank ? h('em', {}, `Up ${p.prevRank - p.rank}`) : ''),
+          h('i', { style: `width:${(100 * p.score) / best}%` })),
+        h('span', {}, fmt(p.score), p.gain ? h('small', {}, `+${fmt(p.gain)}`) : '')))),
+      bar(next(state.last ? 'Show the winners' : 'Next question')));
+  },
+  end() {
+    const podium = state.players.slice(0, 3);
+    show('stage end',
+      h('section', { class: 'podium' }, podium.map((p, i) => h('div', { class: `place p${i + 1}` },
+        i === 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : '', avatar(p.avatar), h('div', {}, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), h('span', {}, fmt(p.score)))))),
+      h('section', { class: 'awards' }, h('h1', {}, podium[0] ? `${podium.filter((p) => p.rank === 1).map((p) => p.name).join(' and ')} win${podium.filter((p) => p.rank === 1).length > 1 ? '' : 's'}!` : 'That’s all'),
+        state.awards.length > 0 && h('ul', {}, state.awards.map((a) => h('li', {}, a.winners.map((w) => avatar(w.avatar)), h('div', {}, h('h2', {}, a.title), h('p', { dir: 'auto' }, `${a.winners.map((w) => w.name).join(' and ')}. ${a.detail}`)))))),
+      bar());
+    sound('win');
+  },
+};
+
+const heading = (q) =>
+  h('header', {}, h('p', { dir: 'auto' }, q.format === 'who' ? `Who said this? ${q.prompt}` : q.format === 'what' ? `What did ${q.about.name} say?` : `${q.type === 'poll' ? 'Poll' : 'Question'} ${state.number} of ${state.total}`), h('h1', { dir: 'auto' }, q.text));
+
+function options(q) {
+  const most = Math.max(1, ...q.options.map((o) => o.count ?? 0));
+  const reveal = state.phase === 'reveal';
+  return h('div', { class: 'answers' }, q.options.map((o, i) =>
+    h('div', { class: `a${i}${reveal && o.correct === false ? ' dim' : ''}` },
+      reveal && q.type === 'poll' && h('i', { style: `width:${(100 * o.count) / most}%` }),
+      o.avatar ? avatar(o.avatar) : shape(i), h('span', { dir: 'auto' }, o.text), reveal && h('b', {}, o.count))));
+}
+
+function draw() {
+  if (state.step !== shown) {
+    shown = state.step;
+    VIEWS[state.phase]();
+  }
+  // Small updates that must not restart the screen's animations.
+  if (state.phase === 'lobby') {
+    const n = state.players.length;
+    document.getElementById('count').textContent = n ? `${n} ${n === 1 ? 'person' : 'people'} here` : 'Waiting for the first brave soul';
+    document.getElementById('next').disabled = !n;
+    const ids = state.players.map((p) => p.id);
+    document.getElementById('badges').replaceChildren(...state.players.map((p) => {
+      const b = badge(p);
+      if (!seen.has(p.id)) b.classList.add('new');
+      return b;
+    }));
+    if (ids.some((id) => !seen.has(id))) sound('join');
+    seen = new Set(ids);
+  }
+  if (state.phase === 'question') document.getElementById('tally').textContent = `${state.answered}/${state.guessers}`;
+}
+
+const saved = savedRoom();
+saved ? live({ saved }) : library();

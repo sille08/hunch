@@ -1,0 +1,37 @@
+// Turns whatever the editor sends into a quiz the game can trust, or throws a readable error.
+
+export const TYPES = ['quiz', 'poll'];
+
+const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const clamp = (v, min, max, fallback) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+};
+
+export function cleanQuiz(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('That is not a quiz.');
+  const title = text(raw.title, 60);
+  if (!title) throw new Error('Give the quiz a title.');
+
+  const questions = (Array.isArray(raw.questions) ? raw.questions : []).slice(0, 60).map((q, i) => {
+    const label = `Question ${i + 1}`;
+    const type = TYPES.includes(q?.type) ? q.type : 'quiz';
+    const ask = text(q?.text, 160);
+    if (!ask) throw new Error(`${label} has no text.`);
+    const options = (Array.isArray(q.options) ? q.options : [])
+      .slice(0, 4)
+      .map((o) => ({ text: text(o?.text, 80), correct: type === 'quiz' && !!o?.correct }))
+      .filter((o) => o.text);
+    if (options.length < 2) throw new Error(`${label} needs at least two answers.`);
+    if (type === 'quiz' && !options.some((o) => o.correct)) throw new Error(`${label} needs a correct answer marked.`);
+    return { type, text: ask, seconds: clamp(q.seconds, 5, 120, 20), note: text(q.note, 200), options };
+  });
+
+  const prompts = (Array.isArray(raw.prompts) ? raw.prompts : [])
+    .slice(0, 6)
+    .map((p) => text(p, 100))
+    .filter(Boolean);
+  const peopleRounds = prompts.length ? clamp(raw.peopleRounds, 0, 20, 4) : 0;
+  if (!questions.length && !peopleRounds) throw new Error('Add at least one question.');
+  return { title, questions, prompts, peopleRounds };
+}

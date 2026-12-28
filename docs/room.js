@@ -1,0 +1,194 @@
+// The host's side: this browser tab runs the game, and phones connect to it.
+// The game is saved in the tab after every change, so reloading the page picks it up again.
+import { Game, randomInt } from './game.js';
+import { PREFIX } from './link.js';
+import qrcode from './vendor/qrcode.mjs';
+
+const SAVE = 'hunch-room';
+const AWAY_MS = 14_000;
+
+export const savedRoom = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem(SAVE));
+  } catch {
+    return null;
+  }
+};
+
+const joinUrl = () => new URL('./', location.href).href;
+function qrImage(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  return qr.createDataURL(8, 16);
+}
+
+export function openRoom({ quiz, saved, onMessage, onStatus }) {
+  let code = saved?.code ?? String(randomInt(900000) + 100000);
+  let peer;
+  let ready = false;
+  let closed = false;
+  const links = new Map(); // player id -> connection
+  const sent = new WeakMap(); // connection -> last screen sent, to skip repeats
+
+  const hooks = { onChange: () => update(), onReaction: (p, emoji) => onMessage({ type: 'reaction', emoji, name: p.name, avatar: p.avatar }) };
+  const game = saved ? Game.restore(saved.game, hooks) : new Game(quiz, hooks);
+
+  function announce() {
+    ready = true;
+    const url = joinUrl();
+    onMessage({ type: 'hosting', code, joinUrl: url, qr: qrImage(`${url}?code=${code}`) });
+    update();
+  }
+
+  function update() {
+    if (!ready || closed) return;
+    try {
+      sessionStorage.setItem(SAVE, JSON.stringify({ code, game: game.snapshot() }));
+    } catch (e) {
+      console.error('Could not save the game', e);
+    }
+    onMessage(game.hostView());
+    for (const [id, conn] of links) {
+      const p = game.players.get(id);
+      if (p) sendView(conn, p);
+    }
+  }
+
+  function sendView(conn, p) {
+    const view = game.playerView(p);
+    const key = JSON.stringify({ ...view, remaining: 0 });
+    if (sent.get(conn) === key || !conn.open) return;
+    sent.set(conn, key);
+    conn.send(view);
+  }
+
+  // ---- phones ----
+
+  function attach(conn, player) {
+    const old = links.get(player.id);
+    links.set(player.id, conn);
+    conn.player = player;
+    if (old && old !== conn) {
+      old.player = null;
+      old.send({ type: 'replaced' });
+      setTimeout(() => old.close(), 500);
+    }
+    conn.send({ type: 'joined', code, token: player.token });
+    game.setConnected(player, true);
+  }
+
+  function detach(conn) {
+    const { player } = conn;
+    conn.player = null;
+    if (!closed && player && links.get(player.id) === conn) {
+      links.delete(player.id);
+      game.setConnected(player, false);
+    }
+  }
+
+  const fromPhone = {
+    ping: (conn) => conn.send({ type: 'pong' }),
+    look(conn) {
+      if (game.phase === 'end') throw new Error('That game has finished.');
+      conn.send({ type: 'room', code, title: game.quiz.title, prompts: game.phase === 'lobby' && game.quiz.peopleRounds ? game.quiz.prompts : [] });
+    },
+    join: (conn, m) => conn.player || attach(conn, game.join(m)),
+    rejoin(conn, m) {
+      const player = game.byToken(m.token);
+      player ? attach(conn, player) : conn.send({ type: 'closed', reason: '' });
+    },
+    answer: (conn, m) => conn.player && game.answer(conn.player, m.choice, m.step),
+    react: (conn, m) => conn.player && game.react(conn.player, m.emoji),
+  };
+
+  function welcome(conn) {
+    conn.heard = Date.now();
+    conn.on('data', (m) => {
+      if (closed) return;
+      conn.heard = Date.now();
+      try {
+        if (Object.hasOwn(fromPhone, m?.type)) fromPhone[m.type](conn, m);
+      } catch (e) {
+        conn.send({ type: 'error', message: e.message });
+      }
+    });
+    conn.on('close', () => detach(conn));
+    conn.on('error', () => detach(conn));
+  }
+
+  const sweep = setInterval(() => {
+    for (const conn of links.values()) {
+      if (Date.now() - conn.heard < AWAY_MS) continue;
+      detach(conn);
+      conn.close();
+    }
+  }, 3000);
+
+  // ---- the introduction service ----
+
+  function start() {
+    if (closed) return;
+    const mine = new Peer(PREFIX + code);
+    peer = mine;
+    const again = (ms) => setTimeout(() => {
+      if (closed || peer !== mine) return;
+      mine.destroy();
+      start();
+    }, ms);
+    mine.on('open', () => {
+      onStatus(null);
+      if (!ready) announce();
+    });
+    mine.on('connection', welcome);
+    // Phones already connected keep playing while this is down; only new arrivals need it.
+    mine.on('disconnected', () => setTimeout(() => !closed && peer === mine && !mine.destroyed && mine.disconnected && mine.reconnect(), 2000));
+    mine.on('error', (e) => {
+      if (closed || peer !== mine) return;
+      if (e.type === 'unavailable-id') {
+        // After a reload the old registration can linger for a moment; a new game just picks another code.
+        if (!ready) code = String(randomInt(900000) + 100000);
+        return again(ready ? 1500 : 0);
+      }
+      if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) {
+        if (!ready) {
+          stop();
+          return onMessage({ type: 'closed', reason: 'Could not go online. Check your internet connection and try again.' });
+        }
+        onStatus('Offline: new players cannot join right now');
+        if (mine.destroyed) again(3000);
+      } else console.warn(e.type, e.message);
+    });
+  }
+
+  function stop(reason) {
+    if (closed) return;
+    closed = true;
+    game.destroy();
+    clearInterval(sweep);
+    sessionStorage.removeItem(SAVE);
+    onStatus(null);
+    if (reason) for (const conn of links.values()) conn.send({ type: 'closed', reason });
+    setTimeout(() => peer.destroy(), reason ? 800 : 0); // Lets the goodbye out first.
+  }
+
+  const fromHost = {
+    next: (m) => game.next(m.step),
+    kick(m) {
+      const conn = links.get(m.id);
+      links.delete(m.id);
+      game.kick(m.id);
+      if (!conn) return;
+      conn.player = null;
+      conn.send({ type: 'closed', reason: 'The host removed you from the game.' });
+    },
+    finish: () => stop('The host closed the game.'),
+  };
+
+  addEventListener('pagehide', () => peer?.destroy());
+  addEventListener('beforeunload', (e) => !closed && ready && game.phase !== 'end' && game.players.size && e.preventDefault());
+
+  start();
+  if (saved) announce();
+  return { send: (m) => !closed && fromHost[m.type]?.(m) };
+}

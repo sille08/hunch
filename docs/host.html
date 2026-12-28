@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; object-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffb3cf">
+<title>Hunch host</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="host">
+<main id="app"></main>
+<div id="floaters" aria-hidden="true"></div>
+<div id="status" role="status" hidden></div>
+<script src="vendor/peerjs.min.js" defer></script>
+<script type="module" src="host.js"></script>
+</body>
+</html>

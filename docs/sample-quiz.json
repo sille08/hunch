@@ -1,0 +1,44 @@
+{
+  "title": "Team warm-up",
+  "peopleRounds": 4,
+  "prompts": [
+    "What was your first ever job?",
+    "What small thing scares you more than it should?",
+    "What would you happily eat every day?"
+  ],
+  "questions": [
+    {
+      "type": "poll",
+      "text": "How is your energy right now?",
+      "seconds": 15,
+      "options": [{ "text": "Fully charged" }, { "text": "Need one more coffee" }, { "text": "Low battery mode" }, { "text": "Please do not call on me" }]
+    },
+    {
+      "type": "quiz",
+      "text": "The first computer mouse, built in the 1960s, had a case made of what?",
+      "seconds": 20,
+      "note": "Douglas Engelbart's team carved it from a block of wood.",
+      "options": [{ "text": "Wood", "correct": true }, { "text": "Steel" }, { "text": "Rubber" }, { "text": "Glass" }]
+    },
+    {
+      "type": "quiz",
+      "text": "Which of these animals has three hearts?",
+      "seconds": 15,
+      "note": "Two pump blood to the gills and one to the rest of the body.",
+      "options": [{ "text": "Octopus", "correct": true }, { "text": "Dolphin" }, { "text": "Giraffe" }, { "text": "Penguin" }]
+    },
+    {
+      "type": "poll",
+      "text": "Which meeting crime is the worst?",
+      "seconds": 15,
+      "options": [{ "text": "Could have been an email" }, { "text": "No agenda" }, { "text": "Ends 15 minutes late" }, { "text": "“You're on mute”" }]
+    },
+    {
+      "type": "quiz",
+      "text": "A banana is a berry, botanically speaking.",
+      "seconds": 12,
+      "note": "It is. A strawberry, on the other hand, is not.",
+      "options": [{ "text": "True", "correct": true }, { "text": "False" }]
+    }
+  ]
+}

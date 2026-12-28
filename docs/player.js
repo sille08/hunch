@@ -1,0 +1,228 @@
+import { PARTS, cleanAvatar, randomAvatar } from './avatar.js';
+import { playerLink } from './link.js';
+import { avatar, fmt, h, ordinal, shape } from './shared.js';
+
+const app = document.getElementById('app');
+const status = document.getElementById('status');
+const REACTIONS = ['👏', '😂', '🔥', '😱', '❤️', '🤔'];
+
+const read = (store, key) => {
+  try {
+    return JSON.parse(store.getItem(key));
+  } catch {
+    return null;
+  }
+};
+const saved = read(localStorage, 'hunch-me') ?? {};
+const me = { name: saved.name ?? '', phrase: saved.phrase ?? '', avatar: saved.avatar ? cleanAvatar(saved.avatar) : randomAvatar(), about: [] };
+
+const linked = new URLSearchParams(location.search).get('code');
+let session = read(sessionStorage, 'hunch-game') ?? read(localStorage, 'hunch-game');
+if (linked && session && session.code !== linked) session = null;
+let room = null;
+let state = null;
+let shown = '';
+let message = '';
+
+function keepSession(value) {
+  session = value;
+  for (const s of [sessionStorage, localStorage]) value ? s.setItem('hunch-game', JSON.stringify(value)) : s.removeItem('hunch-game');
+}
+
+const net = playerLink({
+  hello: () => (session ? { type: 'rejoin', token: session.token } : room ? null : { type: 'look' }),
+  known: () => !!(session || room),
+  onStatus(text) {
+    status.hidden = !text;
+    status.textContent = text ?? '';
+  },
+  onMessage(m) {
+    if (m.type === 'room') {
+      room = m;
+      message = '';
+      character();
+    } else if (m.type === 'joined') keepSession({ code: m.code, token: m.token });
+    else if (m.type === 'state') {
+      state = m;
+      play();
+    } else if (m.type === 'closed') {
+      keepSession(null);
+      state = room = null;
+      shown = '';
+      message = m.reason;
+      net.close();
+      codeEntry();
+      if (!m.reason && linked) net.open(linked);
+    } else if (m.type === 'replaced') {
+      net.close();
+      status.hidden = false;
+      status.textContent = 'You are playing in another tab.';
+    } else if (m.type === 'error') {
+      message = m.message;
+      const slot = document.getElementById('problem');
+      if (slot) slot.textContent = message;
+      app.querySelectorAll('button[type=submit]').forEach((b) => (b.disabled = false));
+    }
+  },
+});
+
+const problem = () => h('p', { id: 'problem', class: 'problem', role: 'alert' }, message);
+const show = (cls, ...nodes) => {
+  app.className = cls;
+  app.replaceChildren(...nodes.flat());
+  scrollTo(0, 0);
+};
+
+// ---- before the game ----
+
+const CROWD = [
+  { color: 2, body: 1, eyes: 2, mouth: 1, hat: 2 },
+  { color: 1, body: 3, eyes: 0, mouth: 0, hat: 0 },
+  { color: 0, body: 0, eyes: 1, mouth: 6, hat: 1 },
+  { color: 3, body: 4, eyes: 4, mouth: 5, hat: 0 },
+  { color: 5, body: 2, eyes: 6, mouth: 3, hat: 7 },
+  { color: 4, body: 5, eyes: 5, mouth: 4, hat: 4 },
+];
+
+function codeEntry() {
+  const input = h('input', {
+    id: 'code', class: 'code', inputmode: 'numeric', autocomplete: 'off', maxlength: 6, placeholder: '000000', 'aria-label': 'Game code', value: linked ?? '',
+    oninput: (e) => (e.target.value = e.target.value.replace(/\D/g, '')),
+  });
+  show(
+    'home',
+    h('h1', { class: 'logo' }, 'Hunch'),
+    h('p', { class: 'lede' }, 'The quiz about everything, including the people next to you.'),
+    h('form', {
+      class: 'join',
+      onsubmit(e) {
+        e.preventDefault();
+        if (input.value.length !== 6) return (document.getElementById('problem').textContent = 'The code has six numbers.');
+        document.getElementById('problem').textContent = '';
+        keepSession(null);
+        room = null;
+        net.open(input.value);
+      },
+    }, input, h('button', { type: 'submit', class: 'big' }, 'Join the game')),
+    problem(),
+    h('a', { href: 'host.html', class: 'quiet' }, 'Host a game'),
+    h('div', { class: 'crowd' }, CROWD.map((a) => avatar(a))),
+  );
+}
+
+function character() {
+  let part = 'color';
+  const preview = h('div', { class: 'preview' });
+  const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'What to change' });
+  const choices = h('div', { class: 'choices' });
+  const draw = () => {
+    preview.replaceChildren(avatar(me.avatar));
+    tabs.replaceChildren(
+      ...PARTS.map((p) => h('button', { type: 'button', 'aria-pressed': String(p.key === part), onclick: () => ((part = p.key), draw()) }, p.label)),
+    );
+    const { count, label } = PARTS.find((p) => p.key === part);
+    choices.replaceChildren(
+      ...Array.from({ length: count }, (_, i) =>
+        h('button', {
+          type: 'button', 'aria-label': `${label} ${i + 1}`, 'aria-pressed': String(me.avatar[part] === i),
+          onclick: () => ((me.avatar[part] = i), draw()),
+        }, avatar({ ...me.avatar, [part]: i }))),
+    );
+  };
+  draw();
+  show(
+    'setup',
+    h('form', {
+      onsubmit(e) {
+        e.preventDefault();
+        if (!me.name.trim()) {
+          document.getElementById('problem').textContent = 'Type your name first.';
+          return document.getElementById('name').focus();
+        }
+        localStorage.setItem('hunch-me', JSON.stringify({ name: me.name, phrase: me.phrase, avatar: me.avatar }));
+        message = '';
+        room.prompts.length ? aboutYou() : join();
+      },
+    },
+      h('h1', {}, 'Make yourself'),
+      h('div', { class: 'maker' }, preview, h('button', { type: 'button', class: 'small', onclick: () => ((me.avatar = randomAvatar()), draw()) }, 'Surprise me')),
+      tabs, choices,
+      h('label', { for: 'name' }, 'Your name'),
+      h('input', { id: 'name', maxlength: 16, autocomplete: 'given-name', value: me.name, dir: 'auto', oninput: (e) => (me.name = e.target.value) }),
+      h('label', { for: 'phrase' }, 'Victory phrase', h('small', {}, 'Shown on the big screen when you are in the lead')),
+      h('input', { id: 'phrase', maxlength: 40, autocomplete: 'off', placeholder: 'Too easy', value: me.phrase, dir: 'auto', oninput: (e) => (me.phrase = e.target.value) }),
+      problem(),
+      h('button', { type: 'submit', class: 'big' }, room.prompts.length ? 'Next' : 'Join')),
+  );
+}
+
+function aboutYou() {
+  show(
+    'setup',
+    h('form', { onsubmit: (e) => (e.preventDefault(), (e.submitter.disabled = true), join()) },
+      h('h1', {}, 'Now, about you'),
+      h('p', {}, 'The others will have to guess who said what. Everyone in the game may see these, so skip any you would rather not share.'),
+      room.prompts.map((p, i) => [
+        h('label', { for: `about${i}` }, p),
+        h('input', { id: `about${i}`, maxlength: 50, autocomplete: 'off', value: me.about[i] ?? '', dir: 'auto', oninput: (e) => (me.about[i] = e.target.value) }),
+      ]),
+      problem(),
+      h('button', { type: 'submit', class: 'big' }, 'I’m in'),
+      h('button', { type: 'button', class: 'quiet', onclick: () => ((message = ''), character()) }, 'Back')),
+  );
+}
+
+const join = () => net.send({ type: 'join', name: me.name, phrase: me.phrase, avatar: me.avatar, about: room.prompts.map((_, i) => me.about[i] ?? '') }, { keep: true });
+
+// ---- during the game ----
+
+const reactions = () =>
+  h('div', { class: 'reactions', role: 'group', 'aria-label': 'React on the big screen' },
+    REACTIONS.map((emoji) => h('button', {
+      type: 'button',
+      onclick(e) {
+        net.send({ type: 'react', emoji });
+        e.currentTarget.animate?.([{ transform: 'scale(1.35)' }, { transform: 'none' }], 200);
+      },
+    }, emoji)));
+
+const card = (cls, title, detail, ...rest) =>
+  show(`play ${cls}`,
+    h('div', { class: 'card-main' }, avatar(state.me.avatar), h('h1', { dir: 'auto' }, title), detail && h('p', { dir: 'auto' }, detail), ...rest),
+    reactions());
+
+function play() {
+  const { phase, question: q, me: mine } = state;
+  const key = `${state.step}:${mine.choice}`;
+  if (key === shown) return;
+  shown = key;
+
+  if (phase === 'lobby') return card('', `You’re in, ${mine.name}`, 'Look for yourself on the big screen. Tap below to make some noise.');
+  if (phase === 'intro') return show('play', h('div', { class: 'card-main' }, h('p', {}, `Question ${state.number} of ${state.total}`), h('h1', {}, mine.isSubject ? 'Uh-oh. This one is about you.' : q.type === 'people' ? 'This one is about someone here' : 'Look up')));
+
+  if (phase === 'question') {
+    if (mine.isSubject) return card('secret', 'Poker face!', 'This one is about you. Every wrong guess earns you points, so give nothing away.');
+    if (mine.choice !== null) return card('', 'Locked in', q.type === 'poll' ? 'Waiting for the others.' : 'Now act confident.');
+    navigator.vibrate?.(40);
+    return show('play answering',
+      h('p', { class: 'ask', dir: 'auto' }, q.format === 'who' ? `${q.prompt} ${q.text}` : q.format === 'what' ? `${q.about.name}: ${q.text}` : q.text),
+      h('div', { class: 'answers' }, q.options.map((o, i) =>
+        h('button', { type: 'button', class: `a${i}`, onclick: () => net.send({ type: 'answer', choice: i, step: state.step }) },
+          o.avatar ? avatar(o.avatar) : shape(i), h('span', { dir: 'auto' }, o.text)))));
+  }
+
+  if (phase === 'reveal') {
+    if (q.type === 'poll') return card('', 'Thanks for voting', 'See how the room feels on the big screen.');
+    if (mine.isSubject) return card(mine.gain ? 'right' : 'wrong', mine.gain ? `+${fmt(mine.gain)}` : 'They know you too well', mine.gain ? 'You fooled them.' : 'No points for your poker face this time.');
+    if (mine.gain) return card('right', `+${fmt(mine.gain)}`, mine.streak > 1 ? `${mine.streak} in a row` : 'Good hunch!');
+    return card('wrong', mine.choice === null ? 'Too slow' : 'Not this time', `It was ${q.options.filter((o) => o.correct).map((o) => o.text).join(' or ')}.`);
+  }
+  if (phase === 'board') return card('', `You’re ${ordinal(mine.rank)}`, `${fmt(mine.score)} points`);
+  if (phase === 'end') {
+    card(mine.rank === 1 ? 'right' : '', mine.rank === 1 ? 'You won!' : `You finished ${ordinal(mine.rank)}`, `${fmt(mine.score)} points`,
+      h('button', { type: 'button', class: 'quiet', onclick: () => (keepSession(null), (location.href = './')) }, 'Leave the game'));
+  }
+}
+
+codeEntry();
+if (session || linked) net.open(session?.code ?? linked);
