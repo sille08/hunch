@@ -20,7 +20,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 - `room.js` runs a `Game` in the host's tab, talks to phones, and saves a snapshot to `sessionStorage` after each change so a reload continues the game. New game state must go into `snapshot()`, or a reload loses it.
 - `teams` is `null` in an individual game. A team's score is a running total of each question's average, not a sum of its players' scores, so late joiners and dropouts do not drag it down.
 - Photos are kept out of the views: an avatar carries only a `photo` id, and `room.js` sends each picture once per connection as its own message. PeerJS refuses any message over about 16 KB, which is why `PHOTO_MAX` is small.
-- A question's `picture` goes only to the big screen, through `hostView`, because it is too large for a phone message. It is stored inside the quiz, up to `PICTURE_MAX`.
+- A question's `picture` goes only to the big screen, through `hostView`, because it is too large for a phone message. It is stored inside the quiz, up to `PICTURE_MAX`. It starts blurred, by `blurAt`, which is worked out from the time left so a reload carries on. It is not a CSS animation, because those are switched off for hosts who prefer reduced motion.
 - `link.js` is the phone's side: connecting, heartbeats and reconnecting.
 - `relay.js` lists the servers that help the two browsers connect. PeerJS's built-in relays are gone, so mobile data needs the host's own relay (a TURN server), set on the host page and kept in `localStorage`. Never commit its password or send it to phones.
 - `sheet.js` reads and writes the sheets without a library or a browser, so Node can test it. A mistake in a sheet must be reported by row, never dropped or guessed.

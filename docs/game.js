@@ -12,6 +12,9 @@ export const REACTIONS = ['👏', '😂', '🔥', '😱', '❤️', '🤔'];
 const tidy = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const same = (v) => v.toLocaleLowerCase().replace(/[\p{P}\p{S}\s]+/gu, '') || v;
 
+/** How blurred a question's picture is, from 1 to 0, with `left` ms to go. It is clear halfway through. Polls are not a race, so theirs starts clear. */
+export const blurAt = (q, left) => (q.type === 'poll' ? 0 : Math.min(1, Math.max(0, left / (q.seconds * 500) - 1)));
+
 export function shuffle(list, rand = randomInt) {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {

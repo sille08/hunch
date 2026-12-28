@@ -1,5 +1,6 @@
 import { MAX_TEAMS, cleanTeams } from './game.js';
 import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
+import { blurAt } from './game.js';
 import { shrinkPicture } from './photo.js';
 import { openRoom, savedRoom } from './room.js';
 import { addPhoto, avatar, fmt, h, shape } from './shared.js';
@@ -390,9 +391,16 @@ const VIEWS = {
     show('stage asking', heading(q),
       h('div', { class: 'middle' }, clock, q.about ? avatar(q.about.avatar, 'huge') : q.format === 'who' ? h('div', { class: 'mystery' }, avatar({ color: 0, body: 0 }, 'huge'), h('b', {}, '?')) : picture(q) ?? h('div'), h('div', { class: 'tally' }, h('b', { id: 'tally' }), h('span', {}, 'answered'))),
       options(q), bar(next('Show the answer')));
+    const photo = app.querySelector('.picture');
     let last;
     const tick = () => {
-      const left = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+      const ms = end - performance.now();
+      if (photo) {
+        // Squared, so it clears quickly at first and the last details come slowly. Sized to the picture, so every screen is as hard.
+        const blur = blurAt(q, ms) ** 2 * photo.clientHeight * 0.12;
+        photo.style.filter = blur ? `blur(${blur.toFixed(1)}px)` : '';
+      }
+      const left = Math.max(0, Math.ceil(ms / 1000));
       if (left === last) return;
       last = left;
       clock.textContent = left;

@@ -17,7 +17,7 @@ const HELP = [
   'Correct: the letter of the right answer. For more than one, type A, C.',
   'Seconds: time to answer, from 5 to 120. Empty means 20.',
   'Fun fact: shown after the answer, up to 200 characters. You can leave it empty.',
-  'Picture: insert a photo and place it inside the row of its question. Links do not work.',
+  'Picture: insert a photo and place it inside the row of its question. Links do not work. It starts blurred and is clear halfway through the time. In a poll it is clear from the start.',
   '',
   'Quiz tab: the title, and what players are asked about themselves when they join.',
   '',
