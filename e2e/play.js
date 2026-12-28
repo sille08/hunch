@@ -49,7 +49,7 @@ try {
   await (await host.$('#import')).uploadFile('shots/import.json');
   await until(host, () => /Imported/.test(document.body.innerText)); check(true, 'import works');
   writeFileSync('shots/bad.json', 'nope'); await (await host.$('#import')).uploadFile('shots/bad.json');
-  await until(host, () => /not a Hunch quiz/.test(document.body.innerText)); check(true, 'bad import explained');
+  await until(host, () => /not a Front Office Games quiz/.test(document.body.innerText)); check(true, 'bad import explained');
   const lost = await page('lost', 375, 667, true); await lost.goto(base + '?code=000001');
   await until(lost, () => /No game with that code/.test(document.body.innerText)); check(true, 'wrong code explained');
   } else {

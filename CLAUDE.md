@@ -1,4 +1,4 @@
-# Hunch
+# Front Office Games
 
 A live party quiz, like Kahoot but more personal, for work teams and events. One host shows a big screen; players join on their phones. Some questions are built from what players wrote about themselves.
 
@@ -7,6 +7,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 
 ## Decisions to keep
 
+- **The game is called Front Office Games** (it was Hunch). The repository, web address and saved-data keys (`hunch-…`) keep the old name on purpose: changing them would break the link or lose saved quizzes.
 - **Free and GitHub only.** No server, no build step, no paid service. The host's browser tab runs the game and phones connect to it over WebRTC. PeerJS's free public service introduces them.
 - **The repository is public.** Never commit real quizzes, answers, keys or personal details. Anything committed can be read by players.
 - **Commit with the GitHub no-reply address**, never a personal email. Check `git config user.email` before the first commit on a new computer.

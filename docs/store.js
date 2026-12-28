@@ -50,7 +50,7 @@ export async function importQuiz(file) {
   try {
     raw = JSON.parse(await file.text());
   } catch {
-    throw new Error('That file is not a Hunch quiz.');
+    throw new Error('That file is not a Front Office Games quiz.');
   }
   await saveQuiz(`quiz-${crypto.randomUUID()}`, raw);
 }
