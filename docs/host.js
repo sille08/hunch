@@ -1,6 +1,5 @@
-import { MAX_TEAMS, cleanTeams } from './game.js';
+import { MAX_TEAMS, blurAt, cleanTeams } from './game.js';
 import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
-import { blurAt } from './game.js';
 import { shrinkPicture } from './photo.js';
 import { openRoom, savedRoom } from './room.js';
 import { addPhoto, avatar, fmt, h, shape } from './shared.js';

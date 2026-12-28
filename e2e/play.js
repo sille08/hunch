@@ -194,7 +194,7 @@ try {
   writeFileSync('shots/photo.xlsx', writeSheet({ title: 'Photo round', questions: [{ type: 'quiz', text: 'Who is this?', seconds: 16, note: '', picture: photo, options: [{ text: 'Ana', correct: true }, { text: 'Ben' }] }] }));
   await (await host.$('#import')).uploadFile('shots/photo.xlsx'); await until(host, () => /“Photo round” is ready/.test(document.body.innerText));
   await host.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.innerText.includes('Photo round')).querySelector('.go').click());
+  await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.innerText.includes('Photo round')).querySelector('.go').click()); await until(host, () => document.querySelector('.modes')); await click(host, 'Open the game');
   await until(host, () => document.querySelector('.bigcode'));
   await phones[1].goto(`${base}?code=${await host.$eval('.bigcode', (e) => e.textContent)}`); await until(phones[1], () => document.querySelector('#name')); await click(phones[1], 'Join');
   await until(host, () => document.querySelectorAll('.badge').length === 1); await click(host, 'Start the game');
