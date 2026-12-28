@@ -67,6 +67,21 @@ export function cleanAvatar(a) {
 
 export const randomAvatar = () => Object.fromEntries(PARTS.map(({ key, count }) => [key, Math.floor(Math.random() * count)]));
 
+// PeerJS refuses messages over about 16 KB, and a photo travels in one message with the player's answers.
+export const PHOTO_MAX = 11_500;
+
+/** A small JPEG as a data URL, or null for anything else. */
+export const cleanPhoto = (v) => (typeof v === 'string' && v.length <= PHOTO_MAX && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(v) ? v : null);
+
+let frames = 0;
+
+/** An empty frame in the character's colour, wearing its hat. The caller sets the photo on the <image>. */
+export function frameSVG(raw) {
+  const a = cleanAvatar(raw);
+  const id = `frame-${++frames}`;
+  return `<svg viewBox="0 0 100 106" aria-hidden="true"><path d="${BODIES[0]}" fill="${COLORS[a.color]}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><clipPath id="${id}"><path d="${BODIES[0]}"/></clipPath><g transform="translate(50 106) scale(.86 .93) translate(-50 -106)"><image x="15" y="24" width="70" height="82" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/></g>${HATS[a.hat]}</svg>`;
+}
+
 export function avatarSVG(raw) {
   const a = cleanAvatar(raw);
   return `<svg viewBox="0 0 100 106" aria-hidden="true"><path d="${BODIES[a.body]}" fill="${COLORS[a.color]}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>${EYES[a.eyes]}${MOUTHS[a.mouth]}${HATS[a.hat]}</svg>`;

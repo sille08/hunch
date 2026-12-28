@@ -1,4 +1,4 @@
-import { cleanAvatar } from './avatar.js';
+import { cleanAvatar, cleanPhoto } from './avatar.js';
 
 export const randomInt = (max) => Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * max);
 const randomUUID = () => crypto.randomUUID();
@@ -87,6 +87,7 @@ export class Game {
   constructor(quiz, { onChange = () => {}, onReaction = () => {}, now = Date.now, rand = randomInt } = {}) {
     Object.assign(this, { quiz, onChange, onReaction, now, rand });
     this.players = new Map();
+    this.photos = new Map(); // player id -> photo. An avatar only carries the id, because photos are large.
     this.phase = 'lobby';
     this.questions = [];
     this.index = -1;
@@ -97,12 +98,13 @@ export class Game {
 
   snapshot() {
     const { quiz, phase, questions, index, deadline, opened, awards } = this;
-    return { quiz, phase, questions, index, deadline, opened, awards, players: [...this.players.values()], answers: [...this.answers], gains: [...(this.gains ?? [])] };
+    return { quiz, phase, questions, index, deadline, opened, awards, players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
   }
 
-  static restore({ players, answers, gains, ...rest }, options) {
+  static restore({ players, photos, answers, gains, ...rest }, options) {
     const g = Object.assign(new Game(rest.quiz, options), rest);
     g.players = new Map(players.map((p) => [p.id, { ...p, connected: false }]));
+    g.photos = new Map(photos);
     g.answers = new Map(answers);
     g.gains = new Map(gains);
     const left = Math.max(0, g.deadline - g.now());
@@ -113,7 +115,7 @@ export class Game {
 
   // ---- people ----
 
-  join({ name, avatar, phrase, about }) {
+  join({ name, avatar, photo, phrase, about }) {
     if (this.phase === 'end') throw new Error('This game has finished.');
     if (this.players.size >= MAX_PLAYERS) throw new Error('This game is full.');
     const clean = tidy(name, 16);
@@ -138,6 +140,11 @@ export class Game {
       stats: { right: 0, peopleRight: 0, fooled: 0, reactions: 0, bestMs: null },
       lastReaction: 0,
     };
+    const picture = cleanPhoto(photo);
+    if (picture) {
+      player.avatar.photo = player.id;
+      this.photos.set(player.id, picture);
+    }
     this.players.set(player.id, player);
     this.changed();
     return player;
@@ -155,6 +162,7 @@ export class Game {
 
   kick(id) {
     if (!this.players.delete(id)) return;
+    this.photos.delete(id);
     this.answers.delete(id);
     if (this.question?.subject === id && ['intro', 'question'].includes(this.phase)) return this.nextQuestion();
     this.changed();
@@ -333,6 +341,19 @@ export class Game {
 
   // ---- what each screen is allowed to see ----
 
+  /** Someone who was removed goes back to a drawn character wherever they still appear. */
+  face(avatar) {
+    if (!avatar?.photo || this.photos.has(avatar.photo)) return avatar;
+    const { photo, ...drawn } = avatar;
+    return drawn;
+  }
+
+  /** The photos a phone needs for a view, taken from the view itself so they cannot give anything extra away. */
+  photosFor({ me, question }) {
+    const faces = [me.avatar, question?.about?.avatar, ...(question?.options ?? []).map((o) => o.avatar)];
+    return [...new Set(faces.map((a) => a?.photo).filter(Boolean))].map((id) => ({ type: 'photo', id, data: this.photos.get(id) }));
+  }
+
   publicQuestion() {
     const q = this.question;
     if (!q || !['intro', 'question', 'reveal'].includes(this.phase)) return null;
@@ -342,7 +363,7 @@ export class Game {
       format: q.format,
       text: q.text,
       prompt: q.prompt,
-      about: q.format === 'what' || shown ? q.about : undefined,
+      about: q.about && (q.format === 'what' || shown) ? { ...q.about, avatar: this.face(q.about.avatar) } : undefined,
       seconds: q.seconds,
       note: shown ? q.note : undefined,
       options:
@@ -350,7 +371,7 @@ export class Game {
           ? []
           : q.options.map((o, i) => ({
               text: o.text,
-              avatar: o.avatar,
+              avatar: this.face(o.avatar),
               correct: shown && q.type !== 'poll' ? o.correct : undefined,
               count: shown ? [...this.answers.values()].filter((a) => a.choice === i).length : undefined,
             })),
@@ -382,7 +403,7 @@ export class Game {
       answered: this.answers.size,
       guessers: this.guessers().filter((p) => p.connected || this.answers.has(p.id)).length,
       last: this.index >= this.questions.length - 1,
-      awards: this.phase === 'end' ? this.awards : undefined,
+      awards: this.phase === 'end' ? this.awards.map((a) => ({ ...a, winners: a.winners.map((w) => ({ ...w, avatar: this.face(w.avatar) })) })) : undefined,
     };
   }
 

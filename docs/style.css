@@ -60,6 +60,8 @@ textarea { resize: vertical; display: block; }
 .maker { background: var(--red); border-radius: 20px; display: grid; place-items: end center; height: 200px; overflow: hidden; position: relative; padding-top: 16px; }
 .maker .preview { width: 176px; }
 .maker .small { position: absolute; right: 10px; top: 10px; }
+.photo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.photo small { flex: 1 0 100%; font-size: 14px; }
 .tabs { display: flex; gap: 4px; }
 .tabs button { flex: 1; padding: 10px 2px; font-size: 15px; background: none; }
 .tabs button[aria-pressed=true] { background: var(--ink); color: var(--white); }

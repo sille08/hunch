@@ -1,6 +1,7 @@
-import { PARTS, cleanAvatar, randomAvatar } from './avatar.js';
+import { PARTS, cleanAvatar, cleanPhoto, randomAvatar } from './avatar.js';
 import { playerLink } from './link.js';
-import { avatar, fmt, h, ordinal, shape } from './shared.js';
+import { shrinkPhoto } from './photo.js';
+import { addPhoto, avatar, fmt, h, ordinal, shape } from './shared.js';
 
 const app = document.getElementById('app');
 const status = document.getElementById('status');
@@ -14,7 +15,7 @@ const read = (store, key) => {
   }
 };
 const saved = read(localStorage, 'hunch-me') ?? {};
-const me = { name: saved.name ?? '', phrase: saved.phrase ?? '', avatar: saved.avatar ? cleanAvatar(saved.avatar) : randomAvatar(), about: [] };
+const me = { name: saved.name ?? '', phrase: saved.phrase ?? '', avatar: saved.avatar ? cleanAvatar(saved.avatar) : randomAvatar(), photo: cleanPhoto(saved.photo), about: [] };
 
 const linked = new URLSearchParams(location.search).get('code');
 let session = read(sessionStorage, 'hunch-game') ?? read(localStorage, 'hunch-game');
@@ -45,7 +46,8 @@ const net = playerLink({
     else if (m.type === 'state') {
       state = m;
       play();
-    } else if (m.type === 'closed') {
+    } else if (m.type === 'photo') addPhoto(m.id, m.data);
+    else if (m.type === 'closed') {
       keepSession(null);
       state = room = null;
       shown = '';
@@ -115,10 +117,37 @@ function character() {
   const preview = h('div', { class: 'preview' });
   const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'What to change' });
   const choices = h('div', { class: 'choices' });
+  const photoRow = h('div', { class: 'photo' });
+  const photoProblem = h('p', { class: 'problem', role: 'alert' });
+  const file = h('input', {
+    id: 'photo', type: 'file', accept: 'image/*', hidden: true,
+    async onchange() {
+      const picked = file.files[0];
+      if (!picked) return;
+      photoProblem.textContent = '';
+      try {
+        me.photo = await shrinkPhoto(picked);
+        me.avatar.hat = 0; // Starts with the face in full view. A hat can go back on.
+      } catch (e) {
+        photoProblem.textContent = e.message;
+      }
+      file.value = '';
+      draw();
+    },
+  });
+  const look = (change) => avatar({ ...me.avatar, ...change, photo: me.photo && 'mine' });
   const draw = () => {
-    preview.replaceChildren(avatar(me.avatar));
+    if (me.photo) addPhoto('mine', me.photo);
+    const parts = PARTS.filter((p) => !me.photo || ['color', 'hat'].includes(p.key));
+    if (!parts.some((p) => p.key === part)) part = 'color';
+    preview.replaceChildren(look());
+    photoRow.replaceChildren(
+      h('button', { type: 'button', class: 'small', onclick: () => file.click() }, me.photo ? 'Change photo' : 'Use my photo'),
+      me.photo ? h('button', { type: 'button', class: 'small quiet', onclick: () => ((me.photo = null), draw()) }, 'Remove photo') : '',
+      h('small', {}, 'Everyone in the game will see your photo.'),
+    );
     tabs.replaceChildren(
-      ...PARTS.map((p) => h('button', { type: 'button', 'aria-pressed': String(p.key === part), onclick: () => ((part = p.key), draw()) }, p.label)),
+      ...parts.map((p) => h('button', { type: 'button', 'aria-pressed': String(p.key === part), onclick: () => ((part = p.key), draw()) }, p.label)),
     );
     const { count, label } = PARTS.find((p) => p.key === part);
     choices.replaceChildren(
@@ -126,7 +155,7 @@ function character() {
         h('button', {
           type: 'button', 'aria-label': `${label} ${i + 1}`, 'aria-pressed': String(me.avatar[part] === i),
           onclick: () => ((me.avatar[part] = i), draw()),
-        }, avatar({ ...me.avatar, [part]: i }))),
+        }, look({ [part]: i }))),
     );
   };
   draw();
@@ -139,13 +168,14 @@ function character() {
           document.getElementById('problem').textContent = 'Type your name first.';
           return document.getElementById('name').focus();
         }
-        localStorage.setItem('hunch-me', JSON.stringify({ name: me.name, phrase: me.phrase, avatar: me.avatar }));
+        localStorage.setItem('hunch-me', JSON.stringify({ name: me.name, phrase: me.phrase, avatar: me.avatar, photo: me.photo }));
         message = '';
         room.prompts.length ? aboutYou() : join();
       },
     },
       h('h1', {}, 'Make yourself'),
       h('div', { class: 'maker' }, preview, h('button', { type: 'button', class: 'small', onclick: () => ((me.avatar = randomAvatar()), draw()) }, 'Surprise me')),
+      photoRow, file, photoProblem,
       tabs, choices,
       h('label', { for: 'name' }, 'Your name'),
       h('input', { id: 'name', maxlength: 16, autocomplete: 'given-name', value: me.name, dir: 'auto', oninput: (e) => (me.name = e.target.value) }),
@@ -172,7 +202,7 @@ function aboutYou() {
   );
 }
 
-const join = () => net.send({ type: 'join', name: me.name, phrase: me.phrase, avatar: me.avatar, about: room.prompts.map((_, i) => me.about[i] ?? '') }, { keep: true });
+const join = () => net.send({ type: 'join', name: me.name, phrase: me.phrase, avatar: me.avatar, photo: me.photo, about: room.prompts.map((_, i) => me.about[i] ?? '') }, { keep: true });
 
 // ---- during the game ----
 
