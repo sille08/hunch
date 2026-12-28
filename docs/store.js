@@ -1,5 +1,6 @@
-// Quizzes live in this browser. Export and import move them between computers.
+// Quizzes live in this browser. Downloading and uploading question sheets moves them between computers.
 import { cleanQuiz } from './quiz.js';
+import { readSheet, writeSheet } from './sheet.js';
 
 const KEY = 'hunch-quizzes';
 
@@ -38,19 +39,26 @@ export async function deleteQuiz(id) {
 }
 
 export function exportQuiz(quiz) {
-  const { id, ...content } = quiz;
-  const url = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: `${quiz.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'quiz'}.json` });
+  const url = URL.createObjectURL(new Blob([writeSheet(quiz)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: `${quiz.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'quiz'}.xlsx` });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function importQuiz(file) {
+/** Saves a question sheet, or a .json quiz exported by an earlier version. Returns the saved quiz, or null if the host chose not to replace one. */
+export async function importQuiz(file, mayReplace) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
   let raw;
-  try {
-    raw = JSON.parse(await file.text());
-  } catch {
-    throw new Error('That file is not a Front Office Games quiz.');
-  }
-  await saveQuiz(`quiz-${crypto.randomUUID()}`, raw);
+  if (/\.json$/i.test(file.name)) {
+    try {
+      raw = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      throw new Error('That file is not a Front Office Games quiz.');
+    }
+  } else raw = await readSheet(bytes, file.name);
+  const quiz = cleanQuiz(raw);
+  const twin = (await listQuizzes()).find((q) => q.title.toLowerCase() === quiz.title.toLowerCase());
+  if (twin && !mayReplace(twin)) return null;
+  await saveQuiz(twin?.id ?? `quiz-${crypto.randomUUID()}`, quiz);
+  return quiz;
 }

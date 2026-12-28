@@ -24,6 +24,7 @@ const show = (cls, ...nodes) => {
   scrollTo(0, 0);
 };
 
+const count = (n, thing) => `${n} ${thing}${n === 1 ? '' : 's'}`;
 const shortUrl = () => room.joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
 // ---- library ----
@@ -32,11 +33,12 @@ async function library(note = '', good = '') {
   const quizzes = await listQuizzes();
   const problem = h('p', { id: 'problem', class: 'problem', role: 'alert' }, note);
   const file = h('input', {
-    id: 'import', type: 'file', accept: '.json,application/json', hidden: true,
+    id: 'import', type: 'file', accept: '.xlsx,.csv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,application/json', hidden: true,
     async onchange() {
       try {
-        await importQuiz(file.files[0]);
-        library();
+        const quiz = await importQuiz(file.files[0], (old) => confirm(`Replace “${old.title}” with this sheet?`));
+        if (quiz) library('', `“${quiz.title}” is ready: ${count(quiz.questions.length, 'question')}, ${count(quiz.questions.filter((q) => q.picture).length, 'picture')}.`);
+        file.value = '';
       } catch (e) {
         problem.textContent = e.message;
         file.value = '';
@@ -45,17 +47,17 @@ async function library(note = '', good = '') {
   });
   show('library',
     h('header', {}, h('a', { href: './', class: 'logo small-logo' }, 'Front Office Games'),
-      h('div', { class: 'row' }, file, h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Import quiz'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
+      h('div', { class: 'row' }, file, h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Upload sheet'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
     h('h1', {}, 'What are we playing?'), problem, good && h('p', { role: 'status' }, good),
     quizzes.length
       ? h('ul', { class: 'quizzes' }, quizzes.map((q) =>
           h('li', {},
-            h('div', {}, h('h2', { dir: 'auto' }, q.title), h('p', {}, `${q.questions.length} question${q.questions.length === 1 ? '' : 's'}${q.peopleRounds ? `, plus up to ${q.peopleRounds} about the players` : ''}`)),
-            h('button', { type: 'button', class: 'quiet', onclick: () => exportQuiz(q) }, 'Export'),
+            h('div', {}, h('h2', { dir: 'auto' }, q.title), h('p', {}, `${count(q.questions.length, 'question')}${q.peopleRounds ? `, plus up to ${q.peopleRounds} about the players` : ''}`)),
+            h('button', { type: 'button', class: 'quiet', onclick: () => exportQuiz(q) }, 'Download sheet'),
             h('button', { type: 'button', class: 'quiet', onclick: async () => editor(q.id, await loadQuiz(q.id)) }, 'Edit'),
             h('button', { type: 'button', class: 'go', onclick: async (e) => ((e.target.disabled = true), live({ quiz: await loadQuiz(q.id) })) }, 'Play'))))
       : h('p', { class: 'empty' }, 'No quizzes yet. Make your first one.'),
-    h('p', {}, 'Quizzes are saved in this browser only. Export the ones you want to keep safe or share.'));
+    h('p', {}, 'To change questions in Excel or Google Sheets, download a quiz as a sheet, edit it, then upload it. Quizzes are saved in this browser only, so download the ones you want to keep safe or share.'));
 }
 
 // ---- mobile data ----
