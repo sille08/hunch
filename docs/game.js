@@ -6,6 +6,7 @@ const randomUUID = () => crypto.randomUUID();
 export const INTRO_MS = 3500;
 export const PEOPLE_SECONDS = 30;
 export const MAX_PLAYERS = 100;
+export const MAX_TEAMS = 6;
 export const REACTIONS = ['👏', '😂', '🔥', '😱', '❤️', '🤔'];
 
 const tidy = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -21,6 +22,27 @@ export function shuffle(list, rand = randomInt) {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+/** Turns the host's list of teams into one the game can trust, or throws a readable error. */
+export function cleanTeams(raw) {
+  const teams = raw.slice(0, MAX_TEAMS).map((t) => ({ name: tidy(t.name, 20), color: t.color }));
+  if (teams.length < 2) throw new Error('Add at least two teams.');
+  if (teams.some((t) => !t.name)) throw new Error('Give every team a name.');
+  if (new Set(teams.map((t) => same(t.name))).size < teams.length) throw new Error('Two teams have the same name.');
+  return teams;
+}
+
+const byScore = (a, b) => b.score - a.score || a.name.localeCompare(b.name);
+
+/** Gives each player or team its place. Equal scores share one. */
+function giveRanks(list) {
+  let rank = 0;
+  [...list].sort(byScore).forEach((x, i, all) => {
+    if (!i || x.score < all[i - 1].score) rank = i + 1;
+    x.prevRank = x.rank;
+    x.rank = rank;
+  });
 }
 
 /** Builds questions from what players wrote about themselves, spreading them over as many people as possible. */
@@ -94,8 +116,10 @@ export function interleave(main, extra) {
 }
 
 export class Game {
-  constructor(quiz, { onChange = () => {}, onReaction = () => {}, now = Date.now, rand = randomInt } = {}) {
+  constructor(quiz, { teams = null, onChange = () => {}, onReaction = () => {}, now = Date.now, rand = randomInt } = {}) {
     Object.assign(this, { quiz, onChange, onReaction, now, rand });
+    // Null when everyone plays for themselves.
+    this.teams = teams && cleanTeams(teams).map((t, id) => ({ id, ...t, score: 0, gain: 0, rank: 0, prevRank: 0 }));
     this.players = new Map();
     this.photos = new Map(); // player id -> photo. An avatar only carries the id, because photos are large.
     this.phase = 'lobby';
@@ -108,10 +132,10 @@ export class Game {
   // ---- surviving a reload ----
 
   snapshot() {
-    const { phase, questions, index, deadline, opened, awards, hintsOpen, removed } = this;
+    const { phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed } = this;
     // Once the game starts `questions` holds everything, and pictures are too large to save twice.
     const quiz = phase === 'lobby' ? this.quiz : { ...this.quiz, questions: [] };
-    return { quiz, phase, questions, index, deadline, opened, awards, hintsOpen, removed, hinted: [...this.hinted], players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
+    return { quiz, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed, hinted: [...this.hinted], players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
   }
 
   static restore({ players, photos, answers, gains, hinted = [], ...rest }, options) {
@@ -130,7 +154,7 @@ export class Game {
 
   // ---- people ----
 
-  join({ name, avatar, photo, phrase, about }) {
+  join({ name, avatar, photo, phrase, about, team }) {
     if (this.phase === 'end') throw new Error('This game has finished.');
     if (this.players.size >= MAX_PLAYERS) throw new Error('This game is full.');
     const clean = tidy(name, 16);
@@ -138,6 +162,7 @@ export class Game {
     for (const p of this.players.values()) {
       if (p.name.toLocaleLowerCase() === clean.toLocaleLowerCase()) throw new Error('Someone here already uses that name.');
     }
+    if (this.teams && !(Number.isInteger(team) && this.teams[team])) throw new Error('Pick a team first.');
     const player = {
       id: randomUUID().slice(0, 8),
       token: randomUUID(),
@@ -145,6 +170,7 @@ export class Game {
       avatar: cleanAvatar(avatar),
       phrase: tidy(phrase, 40),
       about: this.quiz.prompts.map((_, i) => tidy(Array.isArray(about) ? about[i] : '', 50)),
+      team: this.teams ? team : null,
       score: 0,
       streak: 0,
       connected: true,
@@ -343,7 +369,26 @@ export class Game {
       subject.stats.fooled += wrong;
       this.addPoints(subject, this.answers.size ? Math.round((1000 * wrong) / this.answers.size) : 0);
     }
+    this.scoreTeams();
     this.rankPlayers();
+  }
+
+  /** A team earns the average of what its players earned, so a big team has no advantage. Anyone who has dropped out is not counted. */
+  scoreTeams() {
+    for (const team of this.teams ?? []) {
+      const gains = this.members(team).filter((p) => p.connected || this.answers.has(p.id)).map((p) => this.gains.get(p.id) ?? 0);
+      team.gain = gains.length ? Math.round(gains.reduce((a, b) => a + b, 0) / gains.length) : 0;
+      team.score += team.gain;
+    }
+  }
+
+  members(team) {
+    return this.ranked().filter((p) => p.team === team.id);
+  }
+
+  /** Teams nobody joined stay off the scoreboards. */
+  rankedTeams() {
+    return this.teams.filter((t) => t.score || this.members(t).length).sort(byScore);
   }
 
   addPoints(p, points) {
@@ -352,18 +397,16 @@ export class Game {
   }
 
   ranked() {
-    return [...this.players.values()].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+    return [...this.players.values()].sort(byScore);
   }
 
   rankPlayers() {
-    let rank = 0;
-    this.ranked().forEach((p, i, all) => {
-      if (!i || p.score < all[i - 1].score) rank = i + 1;
-      p.prevRank = p.rank;
-      p.rank = rank;
-      p.worstRank = Math.max(p.worstRank, rank);
-      p.climb = Math.max(p.climb, p.worstRank - rank);
-    });
+    giveRanks(this.players.values());
+    for (const p of this.players.values()) {
+      p.worstRank = Math.max(p.worstRank, p.rank);
+      p.climb = Math.max(p.climb, p.worstRank - p.rank);
+    }
+    if (this.teams) giveRanks(this.rankedTeams());
   }
 
   showBoard() {
@@ -454,7 +497,7 @@ export class Game {
 
   hostView() {
     const card = (p) => ({
-      id: p.id, name: p.name, avatar: p.avatar, phrase: p.phrase, connected: p.connected,
+      id: p.id, name: p.name, avatar: p.avatar, phrase: p.phrase, connected: p.connected, team: p.team,
       score: p.score, rank: p.rank, prevRank: p.prevRank, streak: p.streak, gain: this.gains?.get(p.id) ?? 0,
       right: this.phase === 'end' ? p.stats.right : undefined,
     });
@@ -465,6 +508,9 @@ export class Game {
     return {
       ...base,
       players: players.map(card),
+      teams: this.teams && (this.phase === 'lobby' ? this.teams : this.rankedTeams()).map((t) => ({
+        ...t, best: this.members(t).slice(0, 3).map(({ name, avatar }) => ({ name, avatar })),
+      })),
       answered: this.answers.size,
       guessers: this.guessers().filter((p) => p.connected || this.answers.has(p.id)).length,
       last: this.index >= this.questions.length - 1,
@@ -474,6 +520,8 @@ export class Game {
 
   playerView(p) {
     const a = this.answers.get(p.id);
+    const team = this.teams?.[p.team];
+    const place = ({ id, name, score, rank }) => ({ id, name, score, rank });
     return {
       ...this.base(),
       me: {
@@ -485,7 +533,9 @@ export class Game {
         gain: this.phase === 'reveal' ? this.gains.get(p.id) ?? 0 : undefined,
       },
       players: this.players.size,
-      results: this.phase === 'end' ? this.ranked().map(({ id, name, score, rank }) => ({ id, name, score, rank })) : undefined,
+      team: team && { ...place(team), color: team.color },
+      results: this.phase === 'end' ? this.ranked().map(place) : undefined,
+      teamResults: this.phase === 'end' && this.teams ? this.rankedTeams().map(place) : undefined,
     };
   }
 }

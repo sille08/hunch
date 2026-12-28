@@ -1,5 +1,5 @@
-// Drives the site in real Chrome. `editor` checks quiz editing; `game` plays a whole game with one host and three phones.
-// Start both with: npm run test:e2e
+// Drives the site in real Chrome. `editor` checks quiz editing; `game` plays a whole game with one host and three phones, and
+// `teams` a short one between teams. Start all three with: npm run test:e2e
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { readSheet, writeSheet } from '../docs/sheet.js';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const part = process.argv[2];
-const PORT = part === 'editor' ? 3456 : 3457;
+const PORT = 3456 + ['editor', 'game', 'teams'].indexOf(part);
 const live = process.argv[3];
 const base = live ?? 'http://localhost:' + PORT + '/';
 mkdirSync('shots', { recursive: true });
@@ -74,9 +74,50 @@ try {
   const small = await page('small', 375, 667, true); await small.goto(base + 'host.html'); await until(small, () => document.querySelector('.quizzes li')); await shot(small, 'library-phone');
   const lost = await page('lost', 375, 667, true); await lost.goto(base + '?code=000001');
   await until(lost, () => /No game with that code/.test(document.body.innerText)); check(true, 'wrong code explained');
+  } else if (part === 'teams') {
+  const ask = (text) => ({ text, seconds: 60, options: [{ text: 'Yes', correct: true }, { text: 'No' }] });
+  writeFileSync('shots/teams.json', JSON.stringify({ title: 'Teams', questions: [ask('One?'), ask('Two?')] }));
+  await (await host.$('#import')).uploadFile('shots/teams.json'); await until(host, () => /“Teams” is ready/.test(document.body.innerText));
+  const pick = async () => { await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.querySelector('h2').textContent === 'Teams').querySelector('.go').click()); await until(host, () => document.querySelector('.modes')); };
+  const rename = async (i, name) => { const box = (await host.$$('.team-row input'))[i]; await box.evaluate((b) => b.select()); await box.type(name); };
+  await pick(); check(!(await host.evaluate(() => document.querySelector('.team-row')?.offsetParent)), 'individuals is the first choice, with no teams showing');
+  await (await host.$$('.mode'))[1].click(); await rename(0, 'Front Office'); await rename(1, 'front office');
+  await click(host, 'Open the game'); await until(host, () => /same name/.test(document.querySelector('.problem').textContent)); check(true, 'two teams cannot share a name');
+  await rename(1, 'Housekeeping'); await click(host, 'Add a team'); await rename(2, 'Food and Beverage'); await shot(host, 'teams-setup');
+  await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode'));
+  const code = await host.$eval('.bigcode', (e) => e.textContent);
+  const phones = [];
+  for (const [name, team] of [['Layla', 'Front Office'], ['Omar', 'Front Office'], ['Christopher Lee', 'Housekeeping']]) {
+    const p = await page(name, 375, 667, true); phones.push(p);
+    await p.goto(`${base}?code=${code}`); await until(p, () => document.querySelector('#name')); await click(p, 'Surprise me'); await p.type('#name', name); await click(p, 'Next');
+    await until(p, () => document.querySelector('.teams')); if (phones.length === 1) await shot(p, 'phone-teams');
+    await click(p, team); await until(p, () => document.querySelector('.reactions'));
+  }
+  await until(host, () => document.querySelectorAll('.chip').length === 3); await new Promise((r) => setTimeout(r, 500)); await shot(host, 'teams-lobby'); await shot(phones[0], 'phone-teams-lobby');
+  check((await host.$$eval('.crew-list', (l) => l.map((x) => x.querySelectorAll('.chip').length))).join() === '2,1,0', 'players are listed under their team');
+  await click(host, 'Start the game');
+  for (let n = 0; n < 2; n++) {
+    await Promise.all(phones.map((p) => until(p, () => document.querySelector('.answering'))));
+    // Layla is right, Omar is wrong, and Christopher is right the second time only.
+    for (const [i, p] of phones.entries()) await p.evaluate((k) => document.querySelectorAll('.answers button')[k].click(), [0, 1, 1 - n][i]);
+    await until(host, () => document.querySelector('.revealed')); await host.evaluate(() => document.querySelector('#next').click());
+    await until(host, () => document.querySelector('.board')); await new Promise((r) => setTimeout(r, 750));
+    if (!n) {
+      await host.reload(); await until(host, () => document.querySelectorAll('.board li').length === 2);
+      check(/^1Front Office/.test(await host.$eval('.board li', (l) => l.textContent)), 'the scoreboard shows teams, also after a host reload');
+      for (const p of phones) await until(p, () => document.querySelector('#status').hidden);
+      await new Promise((r) => setTimeout(r, 1000)); await shot(host, 'teams-board'); await shot(phones[0], 'phone-teams-board');
+    }
+    await host.evaluate(() => document.querySelector('#next').click());
+  }
+  await until(host, () => document.querySelectorAll('.place').length === 2); await until(phones[0], () => document.querySelectorAll('.standings').length === 2);
+  await shot(host, 'teams-end'); await shot(phones[0], 'phone-teams-end');
+  await click(host, 'Full results'); await until(host, () => document.querySelectorAll('.results ol li').length === 3); check((await host.$$('.team-scores li')).length === 2, 'full results list teams and players'); await shot(host, 'teams-results');
+  await click(host, 'Back to quizzes'); await until(host, () => document.querySelector('.quizzes li')); await pick();
+  check((await host.$$eval('.team-row input', (l) => l.map((x) => x.value))).join() === 'Front Office,Housekeeping,Food and Beverage', 'team names are remembered');
   } else {
 
-  await click(host, 'Play'); await until(host, () => document.querySelector('.bigcode'));
+  await click(host, 'Play'); await until(host, () => document.querySelector('.modes')); await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode'));
   const code = await host.$eval('.bigcode', (e) => e.textContent);
   const who = [['Layla', 'Too easy', ['Ice cream van', 'Pigeons', 'Mango']], ['Omar', '', ['Paper round', 'Balloons', 'Falafel']], ['Christopher Lee', 'Beginner’s luck, honestly', ['Lifeguard', '', '']]];
   const phones = [];
@@ -146,7 +187,7 @@ try {
   check(subjects === 4, `four questions were about players (${subjects})`);
   await click(host, 'Back to quizzes'); await until(host, () => document.querySelector('.quizzes li'));
   await until(phones[0], () => document.querySelector('#code')); check(true, 'closing sends phones home');
-  await click(host, 'Play'); await until(host, () => document.querySelector('.bigcode'));
+  await click(host, 'Play'); await until(host, () => document.querySelector('.modes')); await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode'));
   const code2 = await host.$eval('.bigcode', (e) => e.textContent);
   await phones[0].$eval('#code', (e) => (e.value = '')); await phones[0].type('#code', code2); await click(phones[0], 'Join the game');
   await until(phones[0], () => document.querySelector('#name')); await click(phones[0], 'Next'); await until(phones[0], () => document.querySelector('#about0')); await click(phones[0], 'I’m in');
@@ -160,7 +201,7 @@ try {
   writeFileSync('shots/photo.xlsx', writeSheet({ title: 'Photo round', questions: [{ type: 'quiz', text: 'Who is this?', seconds: 16, note: '', picture: photo, options: [{ text: 'Ana', correct: true }, { text: 'Ben' }] }] }));
   await (await host.$('#import')).uploadFile('shots/photo.xlsx'); await until(host, () => /“Photo round” is ready/.test(document.body.innerText));
   await host.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.innerText.includes('Photo round')).querySelector('.go').click());
+  await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.innerText.includes('Photo round')).querySelector('.go').click()); await until(host, () => document.querySelector('.modes')); await click(host, 'Open the game');
   await until(host, () => document.querySelector('.bigcode'));
   await phones[1].goto(`${base}?code=${await host.$eval('.bigcode', (e) => e.textContent)}`); await until(phones[1], () => document.querySelector('#name')); await click(phones[1], 'Join');
   await until(host, () => document.querySelectorAll('.badge').length === 1); await click(host, 'Start the game');

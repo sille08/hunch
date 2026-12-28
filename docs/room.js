@@ -24,7 +24,7 @@ function qrImage(text) {
   return qr.createDataURL(8, 16);
 }
 
-export function openRoom({ quiz, saved, onMessage, onStatus }) {
+export function openRoom({ quiz, teams, saved, onMessage, onStatus }) {
   let code = saved?.code ?? String(randomInt(900000) + 100000);
   let peer;
   let ready = false;
@@ -35,7 +35,7 @@ export function openRoom({ quiz, saved, onMessage, onStatus }) {
   const onScreen = new Set(); // the same for this tab
 
   const hooks = { onChange: () => update(), onReaction: (p, emoji) => onMessage({ type: 'reaction', emoji, name: p.name, avatar: p.avatar }) };
-  const game = saved ? Game.restore(saved.game, hooks) : new Game(quiz, hooks);
+  const game = saved ? Game.restore(saved.game, hooks) : new Game(quiz, { ...hooks, teams });
 
   function announce() {
     ready = true;
@@ -107,7 +107,7 @@ export function openRoom({ quiz, saved, onMessage, onStatus }) {
     ping: (conn) => conn.send({ type: 'pong' }),
     look(conn) {
       if (game.phase === 'end') throw new Error('That game has finished.');
-      conn.send({ type: 'room', code, title: game.quiz.title, prompts: game.phase === 'lobby' && game.quiz.peopleRounds ? game.quiz.prompts : [] });
+      conn.send({ type: 'room', code, title: game.quiz.title, prompts: game.phase === 'lobby' && game.quiz.peopleRounds ? game.quiz.prompts : [], teams: game.teams?.map(({ name, color }) => ({ name, color })) });
     },
     join: (conn, m) => conn.player || attach(conn, game.join(m)),
     rejoin(conn, m) {
