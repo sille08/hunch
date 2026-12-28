@@ -456,6 +456,7 @@ export class Game {
     const card = (p) => ({
       id: p.id, name: p.name, avatar: p.avatar, phrase: p.phrase, connected: p.connected,
       score: p.score, rank: p.rank, prevRank: p.prevRank, streak: p.streak, gain: this.gains?.get(p.id) ?? 0,
+      right: this.phase === 'end' ? p.stats.right : undefined,
     });
     const players = this.phase === 'lobby' ? [...this.players.values()] : this.ranked();
     const base = this.base();
@@ -484,6 +485,7 @@ export class Game {
         gain: this.phase === 'reveal' ? this.gains.get(p.id) ?? 0 : undefined,
       },
       players: this.players.size,
+      results: this.phase === 'end' ? this.ranked().map(({ id, name, score, rank }) => ({ id, name, score, rank })) : undefined,
     };
   }
 }

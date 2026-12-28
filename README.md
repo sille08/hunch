@@ -18,6 +18,10 @@ Any question can have a picture, for rounds such as "guess the person". It shows
 
 Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**.
 
+### Final results
+
+When a game ends, the big screen shows the winners and awards. **Full results** lists everyone's place, points and right answers, and each phone shows the full ranking too.
+
 ### Question sheets
 
 **Download sheet** gives you a quiz as an Excel workbook (.xlsx). Edit it in Excel or Google Sheets, save it as .xlsx, and press **Upload sheet**. A sheet with the same title replaces that quiz. The Help tab in the sheet explains each column. To add a photo to a question, insert it in that question's row. Plain .csv files work too, but cannot hold photos.

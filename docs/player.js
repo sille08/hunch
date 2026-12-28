@@ -265,7 +265,9 @@ function play() {
   }
   if (phase === 'board') return card('', `You’re ${ordinal(mine.rank)}`, `${fmt(mine.score)} points`);
   if (phase === 'end') {
-    card(mine.rank === 1 ? 'right' : '', mine.rank === 1 ? 'You won!' : `You finished ${ordinal(mine.rank)}`, `${fmt(mine.score)} points`,
+    card(`finished ${mine.rank === 1 ? 'right' : ''}`, mine.rank === 1 ? 'You won!' : `You finished ${ordinal(mine.rank)}`, `${fmt(mine.score)} points`,
+      h('h2', {}, 'Final results'),
+      h('ol', { class: 'standings' }, state.results.map((p) => h('li', { class: p.id === mine.id ? 'me' : '' }, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), h('span', {}, fmt(p.score))))),
       h('button', { type: 'button', class: 'quiet', onclick: () => (keepSession(null), (location.href = './')) }, 'Leave the game'));
   }
 }

@@ -18,6 +18,8 @@ let seen = new Set();
 let ticker;
 let net;
 let unsaved = false;
+let fullResults = false; // which of the two end screens is showing
+let celebrated = false;
 addEventListener('beforeunload', (e) => unsaved && e.preventDefault());
 
 const show = (cls, ...nodes) => {
@@ -252,6 +254,7 @@ function live(source) {
       if (m.type === 'hosting') {
         room = m;
         shown = '';
+        fullResults = celebrated = false;
       } else if (m.type === 'state') {
         state = m;
         draw();
@@ -359,16 +362,31 @@ const VIEWS = {
       bar(next(state.last ? 'Show the winners' : 'Next question')));
   },
   end() {
+    if (fullResults) return results();
     const podium = state.players.slice(0, 3);
     show('stage end',
       h('section', { class: 'podium' }, podium.map((p, i) => h('div', { class: `place p${i + 1}` },
         i === 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : '', avatar(p.avatar), h('div', {}, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), h('span', {}, fmt(p.score)))))),
       h('section', { class: 'awards' }, h('h1', {}, podium[0] ? `${podium.filter((p) => p.rank === 1).map((p) => p.name).join(' and ')} win${podium.filter((p) => p.rank === 1).length > 1 ? '' : 's'}!` : 'That’s all'),
         state.awards.length > 0 && h('ul', {}, state.awards.map((a) => h('li', {}, a.winners.map((w) => avatar(w.avatar)), h('div', {}, h('h2', {}, a.title), h('p', { dir: 'auto' }, `${a.winners.map((w) => w.name).join(' and ')}. ${a.detail}`)))))),
-      bar());
-    sound('win');
+      bar(switchResults('Full results')));
+    if (!celebrated) sound('win');
+    celebrated = true;
   },
 };
+
+const switchResults = (label) => h('button', { type: 'button', id: 'next', class: 'go', onclick: () => ((fullResults = !fullResults), VIEWS.end()) }, label);
+
+/** Everyone's place. Up to 40 players fit at once; the list scrolls inside itself beyond that. */
+function results() {
+  const { players } = state;
+  const columns = Math.min(4, Math.max(1, Math.ceil(players.length / 10)));
+  show('stage results', h('h1', {}, 'Final results'),
+    h('ol', { tabindex: '0', 'aria-label': 'Final results', style: `--columns:${columns};--rows:${Math.ceil(players.length / columns)}` }, players.map((p) =>
+      h('li', { class: p.rank === 1 ? 'first' : '' }, h('b', {}, p.rank), avatar(p.avatar), h('strong', { dir: 'auto' }, p.name),
+        h('span', {}, h('b', {}, fmt(p.score)), h('small', {}, `${p.right} right`))))),
+    bar(switchResults('Show the winners')));
+}
 
 const picture = (q) => (q.picture ? h('img', { class: 'picture', src: q.picture, alt: 'Picture for this question' }) : null);
 

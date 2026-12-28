@@ -138,6 +138,11 @@ try {
     if (kind !== 'poll') { await until(host, () => document.querySelector('.board')); await new Promise((r) => setTimeout(r, 750)); await shot(host, 'board'); await host.evaluate(() => document.querySelector('#next').click()); }
   }
   await until(host, () => document.querySelector('.podium')); await shot(host, 'end'); await shot(phones[0], 'phone-end');
+  check(await phones[0].$$eval('.standings li', (l) => l.length === 3) && !!(await phones[0].$('.standings .me')), 'phones show everyone’s final place');
+  await click(host, 'Full results'); await until(host, () => document.querySelectorAll('.results li').length === 3); await shot(host, 'results');
+  await host.reload(); await until(host, () => document.querySelector('.podium')); await click(host, 'Full results'); check((await host.$$('.results li')).length === 3, 'a host reload keeps the final results');
+  for (const p of phones) await until(p, () => document.querySelector('#status').hidden);
+  await new Promise((r) => setTimeout(r, 1000));
   check(subjects === 4, `four questions were about players (${subjects})`);
   await click(host, 'Back to quizzes'); await until(host, () => document.querySelector('.quizzes li'));
   await until(phones[0], () => document.querySelector('#code')); check(true, 'closing sends phones home');
