@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, blurAt, interleave, peopleQuestions } from '../docs/game.js';
+import { PROMPTS } from '../docs/prompts.js';
 import { cleanQuiz } from '../docs/quiz.js';
 
 const quiz = (extra = {}) =>
@@ -19,7 +20,7 @@ function setup(t, q, names) {
   const clock = { t: 1000 };
   const g = new Game(q, { now: () => clock.t });
   t.after(() => g.destroy());
-  const players = names.map(([name, ...about]) => g.join({ name, about }));
+  const players = names.map(([name, answer]) => g.join({ name, about: { id: 0, answer } }));
   return { g, clock, players };
 }
 
@@ -88,9 +89,9 @@ test('the subject cannot answer and earns points for fooling people', (t) => {
 });
 
 test('people questions have exactly one right option and spread over players', () => {
-  const people = ['Ana', 'Ben', 'Cat', 'Dan', 'Eve'].map((name, i) => ({ id: name, name, avatar: {}, about: [['Baker', 'baker!', 'Pilot', 'Nurse', ''][i]] }));
+  const people = ['Ana', 'Ben', 'Cat', 'Dan', 'Eve'].map((name, i) => ({ id: name, name, avatar: {}, about: { question: 'First job?', answer: ['Baker', 'baker!', 'Pilot', 'Nurse', ''][i] } }));
   for (let n = 0; n < 200; n++) {
-    const qs = peopleQuestions(people, ['First job?'], 4);
+    const qs = peopleQuestions(people, 4);
     assert.equal(qs.length, 4);
     assert.equal(new Set(qs.map((q) => q.subject)).size, 4);
     for (const q of qs) {
@@ -170,7 +171,7 @@ test('only small JPEG photos are accepted, and anything else leaves the drawn ch
 
 test('phones only get photos already on their screen, and photos survive a reload', (t) => {
   const { g } = setup(t, quiz({ questions: [], peopleRounds: 1 }), []);
-  const ana = g.join({ name: 'Ana', about: ['baker'], photo: JPEG });
+  const ana = g.join({ name: 'Ana', about: { id: 0, answer: 'baker' }, photo: JPEG });
   const ben = g.join({ name: 'Ben' });
   const ids = (game) => game.photosFor(game.playerView(ben)).map((p) => p.id);
   assert.ok(!JSON.stringify(g.playerView(ana)).includes(JPEG), 'views carry an id, not the picture');
@@ -185,7 +186,7 @@ test('phones only get photos already on their screen, and photos survive a reloa
 
 test('removing a player also removes their photo from questions that mention them', (t) => {
   const { g } = setup(t, quiz({ questions: [], peopleRounds: 1 }), []);
-  g.join({ name: 'Ana', about: ['baker'] });
+  g.join({ name: 'Ana', about: { id: 0, answer: 'baker' } });
   const ben = g.join({ name: 'Ben', photo: JPEG });
   g.next('lobby:-1');
   g.openQuestion();
@@ -292,4 +293,46 @@ test('polls, and questions with nothing to take away, offer no hint', (t) => {
     assert.equal(g.playerView(a).me.hint, undefined);
     assert.equal(g.hinted.size, 0);
   }
+});
+
+test('players get different questions about themselves, the quiz’s own ones first', (t) => {
+  const { g } = setup(t, quiz(), []);
+  const asks = Array.from({ length: PROMPTS.length }, () => g.deal());
+  assert.equal(asks[0].text, 'First job?');
+  assert.equal(new Set(asks.map((a) => a.text)).size, asks.length);
+  assert.ok(asks.every((a) => a.text.length <= 100));
+});
+
+test('a question is shared only when all have been given out, and one from someone who left goes first', (t) => {
+  const { g } = setup(t, quiz(), []);
+  const [first, ...rest] = g.pool.map(() => g.deal()); // The first person leaves without joining.
+  rest.forEach((ask, i) => g.join({ name: `P${i}`, about: { id: ask.id, answer: 'x' } }));
+  assert.equal(g.deal().text, first.text);
+  assert.equal(Game.restore(JSON.parse(JSON.stringify(g.snapshot())), {}).pool[first.id].dealt, 2, 'survives a reload');
+});
+
+test('nobody is asked when the host turns it off, or after the start', (t) => {
+  const off = new Game(quiz(), { askAbout: false });
+  assert.equal(off.deal(), null);
+  const { g } = setup(t, quiz(), [['Ana']]);
+  g.next(g.step);
+  assert.equal(g.deal(), null);
+});
+
+test('what a phone sends about its player is checked', (t) => {
+  const { g } = setup(t, quiz(), []);
+  const about = (about, i) => g.join({ name: `P${i}`, about }).about;
+  assert.deepEqual([null, 'x', { id: 999, answer: 'x' }, { id: '__proto__', answer: 'x' }, { id: 0, answer: `  ${'y'.repeat(80)}` }].map(about), [null, null, null, null, { question: 'First job?', answer: 'y'.repeat(50) }]);
+});
+
+test('the host’s report names who said what, and no screen carries it', (t) => {
+  const { g, players } = setup(t, quiz(), [['Ana', 'zookeeper'], ['Ben', '']]);
+  assert.equal(g.report(), null, 'not before the game starts');
+  g.next(g.step);
+  g.join({ name: 'Cat' });
+  const back = Game.restore(JSON.parse(JSON.stringify(g.snapshot())), {});
+  t.after(() => back.destroy());
+  assert.equal(JSON.stringify(back.report()), JSON.stringify(g.report()));
+  assert.deepEqual(g.report().players.map((p) => [p.name, p.question, p.answer]), [['Ana', 'First job?', 'zookeeper'], ['Ben', 'First job?', ''], ['Cat', undefined, undefined]]);
+  for (const view of [g.hostView(), g.playerView(players[1])]) assert.ok(!JSON.stringify(view).includes('zookeeper'));
 });

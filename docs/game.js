@@ -1,4 +1,6 @@
 import { cleanAvatar, cleanPhoto } from './avatar.js';
+import { PROMPTS } from './prompts.js';
+import { PEOPLE_ROUNDS } from './quiz.js';
 
 export const randomInt = (max) => Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * max);
 const randomUUID = () => crypto.randomUUID();
@@ -54,28 +56,19 @@ function giveRanks(list) {
   });
 }
 
-/** Builds questions from what players wrote about themselves, spreading them over as many people as possible. */
-export function peopleQuestions(players, prompts, rounds, rand = randomInt) {
+/** Builds questions from what players wrote about themselves, at most one for each person. */
+export function peopleQuestions(players, rounds, rand = randomInt) {
   if (players.length < 2) return [];
-  const pool = shuffle(
-    players.flatMap((p) => prompts.map((prompt, i) => ({ p, prompt, i, answer: p.about[i] })).filter((e) => e.answer)),
-    rand,
-  );
-  const timesUsed = new Map();
   const out = [];
-  while (out.length < rounds && pool.length) {
-    // Least-featured player first; the shuffle above settles ties.
-    let best = 0;
-    pool.forEach((e, k) => {
-      if ((timesUsed.get(e.p.id) ?? 0) < (timesUsed.get(pool[best].p.id) ?? 0)) best = k;
-    });
-    const { p, prompt, i, answer } = pool.splice(best, 1)[0];
+  for (const p of shuffle(players.filter((p) => p.about?.answer), rand)) {
+    if (out.length >= rounds) break;
+    const { question: prompt, answer } = p.about;
     // Someone who gave the same answer would be a second right option.
-    const others = shuffle(players.filter((o) => o !== p && same(o.about[i] ?? '') !== same(answer)), rand);
+    const others = shuffle(players.filter((o) => o !== p && same(o.about?.answer ?? '') !== same(answer)), rand);
 
     const wrongAnswers = [];
     for (const o of others) {
-      const a = o.about[i];
+      const a = o.about?.question === prompt && o.about.answer;
       if (a && !wrongAnswers.some((w) => same(w) === same(a))) wrongAnswers.push(a);
     }
     const canAskWhat = wrongAnswers.length >= 2;
@@ -89,7 +82,6 @@ export function peopleQuestions(players, prompts, rounds, rand = randomInt) {
       options = [p, ...others.slice(0, 3)].map((o) => ({ text: o.name, avatar: o.avatar, correct: o === p }));
     } else continue;
 
-    timesUsed.set(p.id, (timesUsed.get(p.id) ?? 0) + 1);
     out.push({
       type: 'people',
       format,
@@ -125,10 +117,15 @@ export function interleave(main, extra) {
 }
 
 export class Game {
-  constructor(quiz, { teams = null, onChange = () => {}, onReaction = () => {}, now = Date.now, rand = randomInt } = {}) {
+  constructor(quiz, { teams = null, askAbout = true, onChange = () => {}, onReaction = () => {}, now = Date.now, rand = randomInt } = {}) {
     Object.assign(this, { quiz, onChange, onReaction, now, rand });
     // Null when everyone plays for themselves.
     this.teams = teams && cleanTeams(teams).map((t, id) => ({ id, ...t, score: 0, gain: 0, rank: 0, prevRank: 0 }));
+    this.id = randomUUID();
+    // What players can be asked about themselves: the quiz's own questions first, then the built-in ones.
+    const own = askAbout ? quiz.prompts : [];
+    const spare = askAbout ? PROMPTS.filter((p) => !own.some((o) => same(o) === same(p))) : [];
+    this.pool = [...shuffle(own, rand), ...shuffle(spare, rand)].map((text) => ({ text, dealt: 0 }));
     this.players = new Map();
     this.photos = new Map(); // player id -> photo. An avatar only carries the id, because photos are large.
     this.phase = 'lobby';
@@ -141,10 +138,10 @@ export class Game {
   // ---- surviving a reload ----
 
   snapshot() {
-    const { phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed } = this;
+    const { id, pool, started, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed } = this;
     // Once the game starts `questions` holds everything, and pictures are too large to save twice.
     const quiz = phase === 'lobby' ? this.quiz : { ...this.quiz, questions: [] };
-    return { quiz, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed, hinted: [...this.hinted], players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
+    return { id, pool, started, quiz, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed, hinted: [...this.hinted], players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
   }
 
   static restore({ players, photos, answers, gains, hinted = [], ...rest }, options) {
@@ -163,6 +160,17 @@ export class Game {
 
   // ---- people ----
 
+  /** Picks what to ask someone who is joining. Nobody shares a question until every one has been given out. */
+  deal() {
+    if (this.phase !== 'lobby' || !this.pool.length) return null;
+    const asked = (q) => [...this.players.values()].filter((p) => p.about?.question === q.text).length;
+    // People who opened the join page and left count for less than people who are here.
+    const [best] = this.pool.map((q, id) => ({ q, id, asked: asked(q) })).sort((a, b) => a.asked - b.asked || a.q.dealt - b.q.dealt || a.id - b.id);
+    best.q.dealt++;
+    this.changed();
+    return { id: best.id, text: best.q.text };
+  }
+
   join({ name, avatar, photo, phrase, about, team }) {
     if (this.phase === 'end') throw new Error('This game has finished.');
     if (this.players.size >= MAX_PLAYERS) throw new Error('This game is full.');
@@ -178,7 +186,7 @@ export class Game {
       name: clean,
       avatar: cleanAvatar(avatar),
       phrase: tidy(phrase, 40),
-      about: this.quiz.prompts.map((_, i) => tidy(Array.isArray(about) ? about[i] : '', 50)),
+      about: Number.isInteger(about?.id) && this.pool[about.id] ? { question: this.pool[about.id].text, answer: tidy(about.answer, 50) } : null,
       team: this.teams ? team : null,
       score: 0,
       streak: 0,
@@ -248,10 +256,11 @@ export class Game {
 
   start() {
     if (!this.players.size) return;
-    const extra = peopleQuestions([...this.players.values()], this.quiz.prompts, this.quiz.peopleRounds, this.rand);
+    const extra = peopleQuestions([...this.players.values()], this.quiz.peopleRounds || PEOPLE_ROUNDS, this.rand);
     const questions = interleave(this.quiz.questions, extra);
     if (!questions.length) return;
     this.questions = questions;
+    this.started = this.now();
     this.nextQuestion();
   }
 
@@ -477,6 +486,13 @@ export class Game {
   destroy() {
     clearTimeout(this.timer);
     clearTimeout(this.hintTimer);
+  }
+
+  /** What players said about themselves, with their names. Only for the host's email, never for a screen. */
+  report() {
+    if (!this.started) return null;
+    const players = [...this.players.values()].map(({ name, team, about }) => ({ name, team: this.teams?.[team]?.name, question: about?.question, answer: about?.answer }));
+    return players.some((p) => p.answer) ? { id: this.id, title: this.quiz.title, when: this.started, players } : null;
   }
 
   // ---- what each screen is allowed to see ----
