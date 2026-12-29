@@ -1,5 +1,5 @@
-// Drives the site in real Chrome. `editor` checks quiz editing; `game` plays a whole game with one host and three phones, and
-// `teams` a short one between teams. Start all three with: npm run test:e2e
+// Drives the site in real Chrome. `editor` checks quiz editing; `game` plays a whole game with one host and three phones, 
+// `teams` a short one between teams, and `theme` changes colors and background photos. Start all four with: npm run test:e2e
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { readSheet, writeSheet } from '../docs/sheet.js';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const part = process.argv[2];
-const PORT = 3456 + ['editor', 'game', 'teams'].indexOf(part);
+const PORT = 3456 + ['editor', 'game', 'teams', 'theme'].indexOf(part);
 const live = process.argv[3];
 const base = live ?? 'http://localhost:' + PORT + '/';
 mkdirSync('shots', { recursive: true });
@@ -77,6 +77,50 @@ try {
   const small = await page('small', 375, 667, true); await small.goto(base + 'host.html'); await until(small, () => document.querySelector('.quizzes li')); await shot(small, 'library-phone');
   const lost = await page('lost', 375, 667, true); await lost.goto(base + '?code=000001');
   await until(lost, () => /No game with that code/.test(document.body.innerText)); check(true, 'wrong code explained');
+  } else if (part === 'theme') {
+  const page1 = (p) => p.evaluate(() => getComputedStyle(document.body).getPropertyValue('--page').trim());
+  const press = (p, text) => p.evaluate((t) => [...document.querySelectorAll('#themes button')].find((b) => b.textContent === t).click(), text);
+  const backdrop = (p) => until(p, () => document.querySelector('#backdrop').style.backgroundImage.startsWith('url("data:image/jpeg'));
+  // A bright beach with fine detail: hard to shrink, and hard to read text on.
+  const beach = await host.evaluate(() => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1600; const x = c.getContext('2d'); for (const [k, [color, y]] of [['#bfe8ff', 0], ['#2fb8c6', 700], ['#fff6dd', 1050]].entries()) { x.fillStyle = color; x.fillRect(0, y, 2400, 1600); x.globalAlpha = 0.25; for (let i = 0; i < 9000; i++) { x.fillStyle = i % 2 ? '#fff' : ['#8fd0f5', '#0a7f96', '#e0b970'][k]; x.fillRect(Math.random() * 2400, y + Math.random() * 1600, 40, 5); } x.globalAlpha = 1; } return c.toDataURL('image/png').split(',')[1]; });
+  writeFileSync('shots/beach.png', Buffer.from(beach, 'base64')); writeFileSync('shots/broken.jpg', 'nope');
+  const upload = async (p, file) => (await p.$('#theme-photo')).uploadFile(file);
+  writeFileSync('shots/theme.json', JSON.stringify({ title: 'Theme', questions: [{ text: 'Which island are we on?', seconds: 60, options: [{ text: 'Malé', correct: true }, { text: 'Hulhumalé' }, { text: 'Maafushi' }, { text: 'Fuvahmulah' }] }] })); await (await host.$('#import')).uploadFile('shots/theme.json'); await until(host, () => /“Theme” is ready/.test(document.body.innerText));
+  const playIt = () => host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.querySelector('h2').textContent === 'Theme').querySelector('.go').click());
+  const quizzes = await host.evaluate(() => localStorage.getItem('hunch-quizzes'));
+  await click(host, 'Theme'); await press(host, 'Ocean'); check(await page1(host) === '#a5dcf5', 'the host picks a color'); await shot(host, 'theme-choices');
+  await press(host, 'Done'); await until(host, () => !document.querySelector('#themes')); await shot(host, 'theme-library');
+  await host.reload(); await until(host, () => document.querySelector('.quizzes li')); check(await page1(host) === '#a5dcf5', 'a reload keeps the color');
+  await playIt(); await until(host, () => document.querySelector('.modes')); await host.evaluate(() => document.querySelector('#ask-about').click()); await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode'));
+  const code = await host.$eval('.bigcode', (e) => e.textContent); const phones = [];
+  for (const name of ['Layla', 'Omar']) {
+    const p = await page(name, 375, 667, true); phones.push(p);
+    await p.goto(`${base}?code=${code}`); await until(p, () => document.querySelector('#name')); if (name === 'Layla') await shot(p, 'theme-phone-maker');
+    await p.type('#real-name', `${name} Hassan`); await p.type('#name', name); await click(p, 'Join'); await until(p, () => document.querySelector('.reactions'));
+  }
+  const [a, b] = phones;
+  check(await page1(a) === '#a5dcf5', 'phones start with the host’s color');
+  await click(a, 'Theme'); await shot(a, 'theme-phone-choices'); check(await a.$eval('#themes', (d) => d.scrollHeight <= d.clientHeight), 'the theme choices fit a small phone'); await press(a, 'Night'); await press(a, 'Done'); await until(a, () => !document.querySelector('#themes')); await shot(a, 'theme-phone-night');
+  await click(b, 'Theme'); await upload(b, 'shots/broken.jpg'); await until(b, () => /could not be used/.test(document.querySelector('#themes').innerText)); await upload(b, 'shots/beach.png'); await backdrop(b); await press(b, 'Done'); await shot(b, 'theme-phone-photo');
+  check(true, 'a player uses a photo, and a broken one is explained');
+  const before = await page1(b); await click(host, 'Theme'); await press(host, 'Lavender'); await until(b, (old) => getComputedStyle(document.body).getPropertyValue('--page').trim() !== old, before); await press(host, 'Done');
+  check(await page1(a) === '#1b1440', 'a player’s own color stays when the host changes theirs');
+  await new Promise((r) => setTimeout(r, 300)); await shot(host, 'theme-lobby');
+  await click(host, 'Theme'); await upload(host, 'shots/beach.png'); await backdrop(host); await press(host, 'Done'); await until(host, () => !document.querySelector('#themes')); await shot(host, 'theme-photo-lobby');
+  check(!(await a.$eval('#backdrop', (e) => e.style.backgroundImage)), 'the host’s photo stays on the big screen');
+  await host.reload(); await until(host, () => document.querySelectorAll('.badge').length === 2); await backdrop(host); await b.reload(); await until(b, () => document.querySelector('.reactions')); await backdrop(b); check(true, 'a reload keeps the photos');
+  await click(b, 'Theme'); await click(host, 'Start the game'); await until(host, () => document.querySelector('.intro')); await shot(host, 'theme-photo-intro');
+  await until(b, () => document.querySelector('.answering')); check(!(await b.$('#themes')), 'the theme choices close when a question starts');
+  await until(a, () => document.querySelector('.answering')); await shot(host, 'theme-photo-question'); await shot(b, 'theme-phone-photo-question'); await shot(a, 'theme-phone-night-question');
+  for (const p of phones) check(await p.$eval('.answers .a2', (e) => getComputedStyle(e).color) === 'rgb(59, 10, 36)', 'the yellow answer keeps dark text');
+  await a.evaluate(() => document.querySelectorAll('.answers button')[0].click()); await b.evaluate(() => document.querySelectorAll('.answers button')[1].click());
+  await until(host, () => document.querySelector('.revealed')); await shot(host, 'theme-photo-reveal'); await until(b, () => document.querySelector('.right, .wrong')); await until(a, () => document.querySelector('.right, .wrong')); await shot(b, 'theme-phone-photo-result'); await shot(a, 'theme-phone-night-result');
+  await host.evaluate(() => document.querySelector('#next').click()); await until(host, () => document.querySelector('.board')); await new Promise((r) => setTimeout(r, 750)); await shot(host, 'theme-photo-board');
+  await click(host, 'End game'); await until(host, () => document.querySelector('.quizzes li')); await shot(host, 'theme-photo-library');
+  const { photo } = JSON.parse(await host.evaluate(() => localStorage.getItem('hunch-theme-host'))); check(photo.length <= 350000, `the photo is small enough to keep (${photo.length})`);
+  await click(host, 'Theme'); await press(host, 'Remove photo'); await press(host, 'Night'); await press(host, 'Done'); await shot(host, 'theme-night-library'); check(await host.$eval('#backdrop', (e) => e.hidden), 'the photo can be removed');
+  await playIt(); await until(host, () => document.querySelector('.modes')); await shot(host, 'theme-night-setup');
+  check(await host.evaluate(() => localStorage.getItem('hunch-quizzes')) === quizzes, 'saved quizzes are untouched');
   } else if (part === 'teams') {
   const ask = (text) => ({ text, seconds: 60, options: [{ text: 'Yes', correct: true }, { text: 'No' }, { text: 'Maybe' }] });
   writeFileSync('shots/teams.json', JSON.stringify({ title: 'Teams', questions: [ask('One?'), ask('Two?')] }));

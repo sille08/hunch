@@ -18,6 +18,10 @@ Any question can have a picture, for rounds such as "guess the person". It shows
 
 Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**.
 
+### Themes
+
+Press **Theme** on the host page or at the bottom of the big screen to change the colour, or to put a photo behind the game. Players have the same button on their own phone, before the game and while they wait for it to start. Phones start with the host's colour until a player picks another. A background photo is seen only on the screen where it was chosen and is never sent to anyone. The photo is darkened so that the text stays easy to read. Each browser remembers its own theme.
+
 ### Timing
 
 Before each game, choose the **Time to answer**: the same for every question, from 10 seconds to 2 minutes, or each question's own time from the quiz. Then choose when the **Hint opens**: halfway, after a set number of seconds, when you press **Open the hint** on the big screen, or never. The last choice is remembered in that browser.

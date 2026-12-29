@@ -4,7 +4,7 @@ import { PICTURE_MAX } from './quiz.js';
 const SHAPE = 82 / 70; // Height over width of the frame a photo sits in.
 
 /** Shrinks a photo until it fits. Redrawing it also drops hidden details such as location. `crop` picks the part to keep. */
-async function shrink(file, widths, max, crop) {
+async function shrink(file, widths, max, crop, enlarge = true) {
   const img = new Image();
   const url = URL.createObjectURL(file);
   try {
@@ -13,7 +13,7 @@ async function shrink(file, widths, max, crop) {
     const { x, y, w, h } = crop(img.naturalWidth, img.naturalHeight);
     const canvas = document.createElement('canvas');
     const pen = canvas.getContext('2d');
-    for (const width of widths) {
+    for (const width of widths.map((size) => Math.min(size, enlarge ? size : w))) {
       canvas.width = width;
       canvas.height = Math.round((width * h) / w);
       pen.fillStyle = '#fff';
@@ -42,3 +42,6 @@ export const shrinkPhoto = (file) =>
 
 /** A picture for a question, kept whole. */
 export const shrinkPicture = (file) => shrink(file, [640, 480, 320, 200], PICTURE_MAX, (w, h) => ({ x: 0, y: 0, w, h }));
+
+/** A photo behind the whole page, kept whole. The page crops it to fit the screen. */
+export const shrinkBackground = (file, max) => shrink(file, [1600, 1280, 960, 640, 400], max, (w, h) => ({ x: 0, y: 0, w, h }), false);
