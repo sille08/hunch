@@ -3,6 +3,7 @@
 import { Game, randomInt } from './game.js';
 import { PREFIX } from './link.js';
 import { loadRelay, peerOptions } from './relay.js';
+import { loadTheme } from './theme.js';
 import qrcode from './vendor/qrcode.mjs';
 
 const SAVE = 'hunch-room';
@@ -82,6 +83,8 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
 
   // ---- phones ----
 
+  const theme = () => ({ type: 'theme', color: loadTheme('host').color });
+
   function attach(conn, player) {
     const old = links.get(player.id);
     links.set(player.id, conn);
@@ -91,6 +94,7 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
       old.send({ type: 'replaced' });
       setTimeout(() => old.close(), 500);
     }
+    conn.send(theme());
     conn.send({ type: 'joined', code, token: player.token });
     game.setConnected(player, true);
   }
@@ -108,6 +112,7 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
     ping: (conn) => conn.send({ type: 'pong' }),
     look(conn) {
       if (game.phase === 'end') throw new Error('That game has finished.');
+      conn.send(theme());
       conn.send({ type: 'room', code, title: game.quiz.title, ask: game.deal(), teams: game.teams?.map(({ name, color }) => ({ name, color })) });
     },
     join: (conn, m) => conn.player || attach(conn, game.join(m)),
@@ -209,5 +214,5 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
 
   start();
   if (saved) announce();
-  return { report: () => game.report(), send: (m) => !closed && fromHost[m.type]?.(m) };
+  return { report: () => game.report(), sendTheme: () => links.forEach((conn) => conn.open && conn.send(theme())), send: (m) => !closed && fromHost[m.type]?.(m) };
 }

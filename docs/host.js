@@ -7,6 +7,7 @@ import { openRoom, savedRoom } from './room.js';
 import { addPhoto, avatar, fmt, h, realName, shape } from './shared.js';
 import { changeSound, hurryMusic, music, sound, soundLabel } from './sound.js';
 import { deleteQuiz, exportQuiz, importQuiz, listQuizzes, loadQuiz, saveQuiz } from './store.js';
+import { applyTheme, themeButton } from './theme.js';
 import { revealSounds } from './tunes.js';
 
 const app = document.getElementById('app');
@@ -61,7 +62,7 @@ async function library(note = '', good = '') {
   });
   show('library',
     h('header', {}, h('a', { href: './', class: 'logo small-logo' }, 'Front Office Games'),
-      h('div', { class: 'row' }, file, h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => answersEmail() }, 'Answers email'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Upload sheet'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
+      h('div', { class: 'row' }, file, themeButton('host'), h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => answersEmail() }, 'Answers email'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Upload sheet'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
     h('h1', {}, 'What are we playing?'), problem, done,
     quizzes.length
       ? h('ul', { class: 'quizzes' }, quizzes.map((q) =>
@@ -440,7 +441,7 @@ function bar(...right) {
   return h('footer', { class: 'bar' },
     h('span', {}, ['lobby', 'end'].includes(state.phase) ? state.title : `Join at ${shortUrl()} with ${room.code}`),
     h('button', { type: 'button', class: 'quiet', onclick: () => (state.phase === 'end' || confirm('End this game for everyone?')) && endGame() }, state.phase === 'end' ? 'Back to quizzes' : 'End game'),
-    mute, ...right);
+    themeButton('host', () => net.sendTheme()), mute, ...right);
 }
 
 /** A game that is stopped early still sends its answers. */
@@ -664,5 +665,6 @@ function draw() {
   if (state.phase === 'question') document.getElementById('tally').textContent = `${state.answered}/${state.guessers}`;
 }
 
+applyTheme('host');
 const saved = savedRoom();
 saved ? live({ saved }) : library();

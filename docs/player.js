@@ -2,6 +2,7 @@ import { PARTS, cleanAvatar, cleanPhoto, randomAvatar } from './avatar.js';
 import { playerLink } from './link.js';
 import { shrinkPhoto } from './photo.js';
 import { addPhoto, avatar, fmt, h, ordinal, realName, shape } from './shared.js';
+import { applyTheme, closeThemes, followHost, themeButton } from './theme.js';
 
 const app = document.getElementById('app');
 const status = document.getElementById('status');
@@ -49,6 +50,7 @@ const net = playerLink({
       state = m;
       play();
     } else if (m.type === 'photo') addPhoto(m.id, m.data);
+    else if (m.type === 'theme') followHost(m.color);
     else if (m.type === 'closed') {
       keepSession(null);
       state = room = null;
@@ -109,7 +111,7 @@ function codeEntry() {
       },
     }, input, h('button', { type: 'submit', class: 'big' }, 'Join the game')),
     problem(),
-    h('a', { href: 'host.html', class: 'quiet' }, 'Host a game'),
+    h('div', { class: 'row' }, h('a', { href: 'host.html', class: 'quiet' }, 'Host a game'), themeButton('player')),
     h('div', { class: 'crowd' }, CROWD.map((a) => avatar(a))),
   );
 }
@@ -176,7 +178,7 @@ function character() {
         room.teams ? pickTeam() : afterTeam();
       },
     },
-      h('h1', {}, 'Make yourself'),
+      h('header', { class: 'row spread' }, h('h1', {}, 'Make yourself'), themeButton('player')),
       h('div', { class: 'maker' }, preview, h('button', { type: 'button', class: 'small', onclick: () => ((me.avatar = randomAvatar()), draw()) }, 'Surprise me')),
       photoRow, file, photoProblem,
       tabs, choices,
@@ -259,12 +261,13 @@ function play() {
   if (key === shown) return drawHint();
   shown = key;
 
-  if (phase === 'lobby') return card('', `You’re in, ${mine.name}`, 'Look for yourself on the big screen. Tap below to make some noise.', team && h('p', { class: `team t${team.color}`, dir: 'auto' }, team.name));
+  if (phase === 'lobby') return card('', `You’re in, ${mine.name}`, 'Look for yourself on the big screen. Tap below to make some noise.', team && h('p', { class: `team t${team.color}`, dir: 'auto' }, team.name), themeButton('player'));
   if (phase === 'intro') return show('play', h('div', { class: 'card-main' }, h('p', {}, `Question ${state.number} of ${state.total}`), h('h1', {}, mine.isSubject ? 'Uh-oh. This one is about you.' : q.type === 'people' ? 'This one is about someone here' : 'Look up')));
 
   if (phase === 'question') {
     if (mine.isSubject) return card('secret', 'Poker face!', 'This one is about you. Every wrong guess earns you points, so give nothing away.');
     if (mine.choice !== null) return card('', 'Locked in', q.type === 'poll' ? 'Waiting for the others.' : 'Now act confident.');
+    closeThemes(); // The clock is running.
     navigator.vibrate?.(40);
     return show('play answering',
       h('p', { class: 'ask', dir: 'auto' }, q.format === 'who' ? `${q.prompt} ${q.text}` : q.format === 'what' ? `${q.about.name}: ${q.text}` : q.text),
@@ -294,5 +297,6 @@ function play() {
   }
 }
 
+applyTheme('player');
 codeEntry();
 if (session || linked) net.open(session?.code ?? linked);
