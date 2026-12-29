@@ -6,6 +6,7 @@ export const randomInt = (max) => Math.floor((crypto.getRandomValues(new Uint32A
 const randomUUID = () => crypto.randomUUID();
 
 export const INTRO_MS = 3500;
+export const REVEAL_MS = 3000; // How long the answer shows before the scores follow, which show it too.
 export const LAST_CALL_MS = 2000; // Lets phones that ran out of time send what they have before the game starts.
 export const PEOPLE_SECONDS = 30;
 export const MAX_PLAYERS = 100;
@@ -102,7 +103,7 @@ export function peopleQuestions(players, rounds, rand = randomInt) {
  * How the host times one game. `seconds` is the time for every question, or null for each question's own time. `hint` is when
  * the hint opens: 'half' way through, after a number of seconds, when the host presses a 'button', or 'off'. `ready` is how
  * many seconds players get to make their avatar and answer their question, or null when only the host starts the game. `auto`
- * is how many seconds the answer and the scores each stay up before the game moves on, or null when the host presses a button.
+ * is how many seconds the scores stay up before the next question, or null when the host presses a button.
  */
 export function cleanTiming({ seconds, hint, ready, auto } = {}) {
   const same = Number.isInteger(seconds) && seconds >= 5 && seconds <= 120 ? seconds : null;
@@ -142,7 +143,7 @@ export class Game {
     this.photos = new Map(); // player id -> photo. An avatar only carries the id, because photos are large.
     this.phase = 'lobby';
     this.startsAt = null; // when the time to get ready runs out, once the host has started that clock
-    this.movesAt = null; // when the answer or the scores give way to the next screen by themselves
+    this.movesAt = null; // when the game goes on by itself, from the answer to the scores or to the next question
     this.questions = [];
     this.index = -1;
     this.answers = new Map();
@@ -265,19 +266,24 @@ export class Game {
     else if (this.phase === 'board') this.nextQuestion();
   }
 
-  /** In an automatic game, moves on after a while. The host can still press the button sooner. */
+  /** Whether the answer is up and the scores come next. A poll has no scores, so its result counts as the last screen. */
+  get scoresNext() {
+    return this.phase === 'reveal' && this.question.type !== 'poll';
+  }
+
+  /** The scores always follow the answer. From there an automatic game goes on after a while, or sooner if the host presses the button. */
   waitToMove() {
     clearTimeout(this.timer);
-    const { auto } = this.timing;
-    this.movesAt = auto && this.now() + auto * 1000;
-    if (!auto) return;
+    const ms = this.scoresNext ? REVEAL_MS : this.timing.auto && this.timing.auto * 1000;
+    this.movesAt = ms && this.now() + ms;
+    if (!ms) return;
     // With no phones connected the game waits for the host, so a network problem cannot use up the questions.
-    this.timer = setTimeout(() => ([...this.players.values()].some((p) => p.connected) ? this.next(this.step) : this.pause(this.step)), auto * 1000);
+    this.timer = setTimeout(() => (this.scoresNext || [...this.players.values()].some((p) => p.connected) ? this.next(this.step) : this.pause(this.step)), ms);
   }
 
   /** The host wants to talk about this screen, so it stays until they press the button. */
   pause(step) {
-    if (step !== this.step || !this.movesAt) return;
+    if (step !== this.step || !this.movesAt || this.scoresNext) return;
     clearTimeout(this.timer);
     this.movesAt = null;
     this.changed();
@@ -615,6 +621,14 @@ export class Game {
     };
   }
 
+  /** The answer in words, kept beside the scores because its own screen is short. */
+  result() {
+    const { type, format, about, options, note } = this.question;
+    const right = options.filter((o) => o.correct).map((o) => o.text);
+    if (type !== 'people') return { text: `Answer: ${right.join(' or ')}`, note };
+    return { text: format === 'who' ? `It was ${about.name}!` : `${about.name} said “${right[0]}”` };
+  }
+
   base() {
     return {
       type: 'state',
@@ -648,7 +662,8 @@ export class Game {
       })),
       ready: this.phase === 'lobby' ? this.timing.ready : undefined,
       hintButton: this.hasHint && this.timing.hint === 'button' && !this.hintsOpen,
-      moves: this.movesAt ? Math.max(0, this.movesAt - this.now()) : undefined,
+      moves: this.movesAt && !this.scoresNext ? Math.max(0, this.movesAt - this.now()) : undefined,
+      result: this.phase === 'board' ? this.result() : undefined,
       answered: this.answers.size,
       guessers: this.guessers().filter((p) => p.connected || this.answers.has(p.id)).length,
       last: this.index >= this.questions.length - 1,

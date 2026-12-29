@@ -116,7 +116,7 @@ try {
   for (const p of phones) check(await p.$eval('.answers .a2', (e) => getComputedStyle(e).color) === 'rgb(59, 10, 36)', 'the yellow answer keeps dark text');
   await a.evaluate(() => document.querySelectorAll('.answers button')[0].click()); await b.evaluate(() => document.querySelectorAll('.answers button')[1].click());
   await until(host, () => document.querySelector('.revealed')); await shot(host, 'theme-photo-reveal'); await until(b, () => document.querySelector('.right, .wrong')); await until(a, () => document.querySelector('.right, .wrong')); await shot(b, 'theme-phone-photo-result'); await shot(a, 'theme-phone-night-result');
-  await host.evaluate(() => document.querySelector('#next').click()); await until(host, () => document.querySelector('.board')); await new Promise((r) => setTimeout(r, 750)); await shot(host, 'theme-photo-board');
+  await until(host, () => document.querySelector('.board')); await new Promise((r) => setTimeout(r, 750)); await shot(host, 'theme-photo-board');
   await click(host, 'End game'); await until(host, () => document.querySelector('.quizzes li')); await shot(host, 'theme-photo-library');
   const { photo } = JSON.parse(await host.evaluate(() => localStorage.getItem('hunch-theme-host'))); check(photo.length <= 350000, `the photo is small enough to keep (${photo.length})`);
   await click(host, 'Theme'); await press(host, 'Remove photo'); await press(host, 'Night'); await press(host, 'Done'); await shot(host, 'theme-night-library'); check(await host.$eval('#backdrop', (e) => e.hidden), 'the photo can be removed');
@@ -146,7 +146,7 @@ try {
   check(await host.evaluate(() => JSON.parse(sessionStorage.getItem('hunch-room')).game.players.find((p) => p.name === 'Omar').about.answer) === 'Pilot', 'their answer is kept');
   } else if (part === 'auto') {
   const ask = (text) => ({ text, seconds: 60, options: [{ text: 'Yes', correct: true }, { text: 'No' }] });
-  writeFileSync('shots/auto.json', JSON.stringify({ title: 'Auto', questions: [ask('One?'), ask('Two?')] })); await (await host.$('#import')).uploadFile('shots/auto.json'); await until(host, () => /“Auto” is ready/.test(document.body.innerText));
+  writeFileSync('shots/auto.json', JSON.stringify({ title: 'Auto', questions: [{ ...ask('One?'), note: 'Everyone knows' }, ask('Two?')] })); await (await host.$('#import')).uploadFile('shots/auto.json'); await until(host, () => /“Auto” is ready/.test(document.body.innerText));
   await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.querySelector('h2').textContent === 'Auto').querySelector('.go').click()); await until(host, () => document.querySelector('.modes'));
   check(await host.$eval('#auto-next', (s) => s.value) === 'none', 'the host moves on by hand until they pick otherwise'); await host.select('#auto-next', '5'); await host.click('#ask-about'); await shot(host, 'auto-setup');
   await host.evaluate(() => document.querySelector('.timing').scrollIntoView()); await host.screenshot({ path: 'shots/auto-setup-timing.png' });
@@ -155,11 +155,14 @@ try {
   await until(host, () => document.querySelectorAll('.badge').length === 1); await click(host, 'Start the game');
   const answer = async () => { await until(p, () => document.querySelector('.answering')); await p.evaluate(() => document.querySelectorAll('.answers button')[0].click()); await until(host, () => document.querySelector('.revealed')); };
   const label = (re) => until(host, (r) => new RegExp(r).test(document.querySelector('#next')?.textContent), re);
-  await answer(); await label('^Show the scores in 5$'); await shot(host, 'auto-reveal'); await label('^Show the scores in 3$');
-  await until(host, () => document.querySelector('.board')); await label('^Next question in 4$'); await shot(host, 'auto-board'); check(true, 'the scores come by themselves, with a countdown');
-  await click(host, 'Pause'); await label('^Next question$'); await shot(host, 'auto-paused'); await new Promise((r) => setTimeout(r, 6000));
+  await answer(); await shot(host, 'auto-reveal'); check(!(await host.$('#pause')), 'the answer is only a short stop');
+  await until(host, () => document.querySelector('.board')); await label('^Next question in 4$'); await shot(host, 'auto-board'); check(await host.$eval('.board header p', (e) => e.textContent) === 'Answer: Yes Everyone knows', 'the answer stays beside the scores'); check(true, 'the scores come by themselves, with a countdown');
+  await click(host, 'Pause'); await label('^Next question$'); await shot(host, 'auto-paused');
+  // The longest answer and fact, over a full scoreboard.
+  const over = await host.evaluate(() => { const list = document.querySelector('.board ol'); while (list.children.length < 6) list.append(list.children[0].cloneNode(true)); document.querySelector('.board header p').textContent = 'A long answer with words '.repeat(12); return document.documentElement.scrollHeight - innerHeight; });
+  await host.screenshot({ path: 'shots/auto-full.png' }); check(over <= 0, `a full scoreboard with a long answer fits (${over})`); await new Promise((r) => setTimeout(r, 6000));
   check(await host.evaluate(() => !!document.querySelector('.board') && !document.querySelector('#pause').checkVisibility()), 'a paused screen stays'); await click(host, 'Next question');
-  await answer(); await label('^Show the scores in 4$'); await host.reload(); await label('^Show the scores in 5$'); await until(p, () => document.querySelector('#status').hidden);
+  await answer(); await until(host, () => document.querySelector('.board')); await label('^Show the winners in 4$'); await host.reload(); await label('^Show the winners in 5$'); await until(p, () => document.querySelector('#status').hidden);
   await until(host, () => document.querySelector('.board')); await label('^Show the winners in'); await until(host, () => document.querySelector('.podium')); check(true, 'after a host reload the game still moves on, up to the winners');
   await click(host, 'Back to quizzes'); await until(host, () => document.querySelector('.quizzes li')); await click(host, 'Play'); await until(host, () => document.querySelector('.modes')); check(await host.$eval('#auto-next', (s) => s.value) === '5', 'the choice is remembered');
   } else if (part === 'teams') {
@@ -197,7 +200,7 @@ try {
     }
     // Layla is right, Omar is wrong, and Christopher is right the second time only.
     for (const [i, p] of phones.entries()) await p.evaluate((k) => document.querySelectorAll('.answers button')[k].click(), [0, 1, 1 - n][i]);
-    await until(host, () => document.querySelector('.revealed')); await host.evaluate(() => document.querySelector('#next').click());
+    await until(host, () => document.querySelector('.revealed'));
     await until(host, () => document.querySelector('.board')); await new Promise((r) => setTimeout(r, 750));
     if (!n) {
       await host.reload(); await until(host, () => document.querySelectorAll('.board li').length === 2);
@@ -296,8 +299,8 @@ try {
     }
     await until(host, () => document.querySelector('.revealed')); if (first) await shot(host, `reveal-${kind}`);
     if (kind === 'quiz' && first) await shot(phones[0], 'phone-result');
-    await host.evaluate(() => document.querySelector('#next').click());
-    if (kind !== 'poll') { await until(host, () => document.querySelector('.board')); await new Promise((r) => setTimeout(r, 750)); await shot(host, 'board'); await host.evaluate(() => document.querySelector('#next').click()); }
+    if (kind === 'poll') await host.evaluate(() => document.querySelector('#next').click());
+    else { await until(host, () => document.querySelector('.board')); await new Promise((r) => setTimeout(r, 750)); await shot(host, 'board'); await host.evaluate(() => document.querySelector('#next').click()); }
   }
   await until(host, () => document.querySelector('.podium')); check(await host.evaluate(() => { const place = document.querySelector('.place:has(q)') ?? document.querySelector('.place:nth-child(2)'); const q = place.querySelector('q') ?? place.insertBefore(document.createElement('q'), place.firstChild); const old = q.textContent; q.textContent = 'Too easy'; const fits = document.documentElement.scrollHeight <= innerHeight; old ? (q.textContent = old) : q.remove(); return fits; }), 'the winners fit the big screen, also with a victory phrase'); await shot(host, 'end'); await shot(phones[0], 'phone-end');
   check(await phones[0].$$eval('.standings li', (l) => l.length === 3 && l.every((x) => / Hassan/.test(x.textContent))) && !!(await phones[0].$('.standings .me')), 'phones show everyone’s final place, with real names'); await phones[0].evaluate(() => scrollTo(0, 9999)); await shot(phones[0], 'phone-end-results');

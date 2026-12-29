@@ -2,7 +2,7 @@ import test from 'node:test';
 import { avatarSVG, cleanAvatar, randomAvatar } from '../docs/avatar.js';
 import { PEOPLE_PARTS } from '../docs/people.js';
 import assert from 'node:assert/strict';
-import { Game, LAST_CALL_MS, blurAt, cleanTiming, interleave, peopleQuestions } from '../docs/game.js';
+import { Game, LAST_CALL_MS, REVEAL_MS, blurAt, cleanTiming, interleave, peopleQuestions } from '../docs/game.js';
 import { PROMPTS } from '../docs/prompts.js';
 import { cleanQuiz } from '../docs/quiz.js';
 
@@ -442,9 +442,9 @@ test('an automatic game moves on by itself, and the host can pause it or go soon
   g.next(g.step);
   assert.equal(g.hostView().moves, undefined, 'nothing to count while a question is open');
   play(g, ana);
-  assert.equal(g.hostView().moves, 5000);
-  assert.equal(g.playerView(ana).moves, undefined);
-  t.mock.timers.tick(5000);
+  g.pause(g.step);
+  assert.equal(g.hostView().moves, undefined, 'the answer is not a stop');
+  t.mock.timers.tick(REVEAL_MS);
   assert.equal(g.step, 'board:0');
   g.pause('reveal:0');
   assert.equal(g.hostView().moves, 5000, 'a late press does not pause the next screen');
@@ -452,15 +452,18 @@ test('an automatic game moves on by itself, and the host can pause it or go soon
   assert.equal(g.step, 'intro:1');
 
   play(g, ana);
+  t.mock.timers.tick(REVEAL_MS);
   g.pause(g.step);
   t.mock.timers.tick(60_000);
-  assert.equal(g.step, 'reveal:1', 'a paused screen stays');
+  assert.equal(g.step, 'board:1', 'a paused screen stays');
   const paused = Game.restore(JSON.parse(JSON.stringify(g.snapshot())), { now: Date.now });
   t.after(() => paused.destroy());
   t.mock.timers.tick(60_000);
-  assert.equal(paused.step, 'reveal:1', 'also after a reload');
+  assert.equal(paused.step, 'board:1', 'also after a reload');
   g.next(g.step);
-  assert.equal(g.hostView().moves, 5000, 'the button carries on, and the next screen is automatic again');
+  assert.equal(g.step, 'intro:2', 'the button carries on');
+  play(g, ana);
+  assert.equal(g.hostView().moves, 5000, 'a poll has no scores, so its result is the last screen');
   t.mock.timers.tick(3000);
 
   const back = Game.restore(JSON.parse(JSON.stringify(g.snapshot())), { now: Date.now });
@@ -468,20 +471,17 @@ test('an automatic game moves on by itself, and the host can pause it or go soon
   g.destroy();
   assert.equal(back.hostView().moves, 5000, 'a reload gives phones time to come back');
   t.mock.timers.tick(5000);
-  assert.equal(back.step, 'board:1', 'nobody is connected, so it waits');
+  assert.equal(back.step, 'reveal:2', 'nobody is connected, so it waits');
   assert.equal(back.hostView().moves, undefined);
   const again = back.byToken(ana.token);
   back.setConnected(again, true);
   back.next(back.step);
-  play(back, again);
-  assert.equal(back.step, 'reveal:2');
-  t.mock.timers.tick(5000);
-  assert.equal(back.phase, 'end', 'a poll has no scores to show');
+  assert.equal(back.phase, 'end');
   t.mock.timers.tick(60_000);
   assert.equal(back.phase, 'end');
 });
 
-test('without the automatic choice, only the host moves on', (t) => {
+test('without the automatic choice, the scores still come by themselves and then wait for the host', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const g = new Game(quiz(), { now: Date.now });
   t.after(() => g.destroy());
@@ -489,7 +489,15 @@ test('without the automatic choice, only the host moves on', (t) => {
   g.next(g.step);
   g.openQuestion();
   g.answer(ana, 0, g.step);
-  t.mock.timers.tick(600_000);
   assert.equal(g.step, 'reveal:0');
+  assert.equal(g.hostView().result, undefined);
+  t.mock.timers.tick(600_000);
+  assert.equal(g.step, 'board:0');
   assert.equal(g.hostView().moves, undefined);
+  assert.equal(g.hostView().result.text, 'Answer: yes');
+  g.next(g.step);
+  g.openQuestion();
+  t.mock.timers.tick(10_000);
+  t.mock.timers.tick(REVEAL_MS);
+  assert.equal(g.step, 'board:1', 'also when time runs out');
 });
