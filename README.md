@@ -18,6 +18,10 @@ Any question can have a picture, for rounds such as "guess the person". It shows
 
 Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**.
 
+### Music and sounds
+
+The host's computer plays music while people join, think and celebrate, so connect it to speakers. When time runs out there is a boom, a record scratch or a buzzer. The answer then gets a sound that fits: an air horn when everyone was right, a sad trombone when nobody was, and crickets when nobody answered. The button at the bottom of the big screen switches between music and sounds, sounds only, and silence. After a reload, sound comes back at the first click.
+
 ### Final results
 
 When a game ends, the big screen shows the winners. **Fun awards** then notices more people, such as the fastest finger, the longest streak and the biggest comeback, and ends with a friendly joke for last place. Each winner also sees their award on their phone. **Full results** lists everyone's place, points and right answers, and each phone shows the full ranking too.

@@ -5,8 +5,9 @@ import { shrinkPicture } from './photo.js';
 import { MAX_PROMPTS, PEOPLE_ROUNDS, usualSeconds } from './quiz.js';
 import { openRoom, savedRoom } from './room.js';
 import { addPhoto, avatar, fmt, h, shape } from './shared.js';
-import { sound, soundOn, toggleSound } from './sound.js';
+import { changeSound, hurryMusic, music, sound, soundLabel } from './sound.js';
 import { deleteQuiz, exportQuiz, importQuiz, listQuizzes, loadQuiz, saveQuiz } from './store.js';
+import { revealSounds } from './tunes.js';
 
 const app = document.getElementById('app');
 const status = document.getElementById('status');
@@ -17,6 +18,7 @@ let state = null;
 let shown = '';
 let seen = new Set();
 let ticker;
+let closesAt = Infinity; // when the question on screen runs out of time
 let net;
 let unsaved = false;
 let endScreen = 'podium'; // or 'awards' or 'results'
@@ -395,6 +397,7 @@ function live(source) {
 
 function leave(note = '') {
   room = state = null;
+  music(null);
   shown = '';
   seen = new Set();
   library(note, report && (() => emailButton()));
@@ -410,7 +413,7 @@ function float({ emoji, name, avatar: a }) {
 const next = (label, extra = {}) => h('button', { type: 'button', id: 'next', class: 'go', onclick: () => net.send({ type: 'next', step: state.step }), ...extra }, label);
 
 function bar(...right) {
-  const mute = h('button', { type: 'button', class: 'quiet', onclick: () => (mute.textContent = toggleSound() ? 'Sound on' : 'Sound off') }, soundOn() ? 'Sound on' : 'Sound off');
+  const mute = h('button', { type: 'button', class: 'quiet', onclick: () => (mute.textContent = changeSound()) }, soundLabel());
   return h('footer', { class: 'bar' },
     h('span', {}, ['lobby', 'end'].includes(state.phase) ? state.title : `Join at ${shortUrl()} with ${room.code}`),
     h('button', { type: 'button', class: 'quiet', onclick: () => (state.phase === 'end' || confirm('End this game for everyone?')) && endGame() }, state.phase === 'end' ? 'Back to quizzes' : 'End game'),
@@ -474,6 +477,7 @@ const VIEWS = {
         h('p', {}, 'or scan with your phone')),
       h('section', { class: 'people' }, h('h1', { id: 'count' }), h('ul', { id: 'badges', class: state.teams && 'by-team' })),
       bar(next('Start the game')));
+    music('lobby');
   },
   intro() {
     const q = state.question;
@@ -483,15 +487,17 @@ const VIEWS = {
       q.type === 'people' && h('p', { class: 'kicker' }, q.format === 'who' ? `Who said this? ${q.prompt}` : `What did ${q.about.name} say?`),
       h('h1', { dir: 'auto' }, q.text),
       h('div', { class: 'fuse' }, h('i', { style: `animation-duration:${state.remaining}ms` }))), bar());
+    music(null);
     sound('intro');
   },
   question() {
     const q = state.question;
     const clock = h('div', { class: 'clock', role: 'timer' });
-    const end = performance.now() + state.remaining;
+    const end = (closesAt = performance.now() + state.remaining);
     show('stage asking', heading(q),
       h('div', { class: 'middle' }, clock, q.about ? avatar(q.about.avatar, 'huge') : q.format === 'who' ? h('div', { class: 'mystery' }, avatar({ color: 0, body: 0 }, 'huge'), h('b', {}, '?')) : picture(q) ?? h('div'), h('div', { class: 'tally' }, h('b', { id: 'tally' }), h('span', {}, 'answered'))),
       options(q), bar(next('Show the answer')));
+    music('think');
     const photo = app.querySelector('.picture');
     let last;
     const tick = () => {
@@ -507,6 +513,7 @@ const VIEWS = {
       clock.textContent = left;
       clock.classList.toggle('hurry', left <= 5);
       if (left <= 5 && left > 0) sound('tick');
+      if (left === 5) hurryMusic();
     };
     tick();
     ticker = setInterval(tick, 100);
@@ -517,9 +524,13 @@ const VIEWS = {
     show('stage asking revealed', heading(q),
       h('div', { class: 'middle' }, who && avatar(who.avatar, 'huge'), picture(q), (who || q.note) && h('p', { class: 'note', dir: 'auto' }, who ? (q.format === 'who' ? `It was ${who.name}!` : `${who.name} said “${q.options.find((o) => o.correct).text}”`) : q.note)),
       options(q), bar(next(q.type !== 'poll' ? 'Show the scores' : state.last ? 'Show the winners' : 'Next question')));
-    sound('reveal');
+    music(null);
+    // The clock and this screen can disagree by a moment. The second sound waits for the first.
+    revealSounds(q, state.number, performance.now() > closesAt - 250).forEach((name, i) => sound(name, i * 1.1));
+    closesAt = Infinity;
   },
   board() {
+    music('lobby');
     if (state.teams) return teamBoard();
     const top = state.players.slice(0, 6);
     const best = Math.max(1, top[0]?.score ?? 1);
@@ -533,6 +544,7 @@ const VIEWS = {
       bar(next(state.last ? 'Show the winners' : 'Next question')));
   },
   end() {
+    music('party', celebrated ? 0 : 2.6); // after the fanfare
     if (endScreen === 'results') return results();
     if (endScreen === 'awards') return awards();
     const { teams } = state;
@@ -558,7 +570,7 @@ function awards() {
       h('div', { class: 'faces' }, a.winners.map((w) => avatar(w.avatar))),
       h('h2', {}, a.title), h('strong', { dir: 'auto' }, names(a)), h('p', {}, a.detail)))),
     bar(emailButton(), go('results', 'Full results')));
-  sound('reveal');
+  state.awards.forEach((a, i) => sound(a.last ? 'trombone' : i ? 'boing' : 'tada', 0.3 + i * 0.7));
 }
 
 function teamBoard() {

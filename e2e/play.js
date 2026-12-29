@@ -31,6 +31,8 @@ const until = (p, fn, ...a) => p.waitForFunction(fn, { timeout: 20000 }, ...a);
 const check = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) process.exitCode = 1; };
 try {
   const host = await page('host', 1280, 720);
+  // Notes how long each music loop is as it starts, which tells the tunes apart.
+  await host.evaluateOnNewDocument(() => { window.loops = []; const { start } = AudioBufferSourceNode.prototype; AudioBufferSourceNode.prototype.start = function (...a) { if (this.context instanceof AudioContext && this.buffer.duration > 5) window.loops.push(Math.round(this.buffer.duration * 10) / 10); return start.apply(this, a); }; });
   await host.goto(base + 'host.html'); await until(host, () => document.querySelector('.quizzes li'));
   if (part === 'editor') {
   await click(host, 'New quiz'); await click(host, 'Save quiz');
@@ -95,9 +97,12 @@ try {
   }
   await until(host, () => document.querySelectorAll('.chip').length === 3); await new Promise((r) => setTimeout(r, 500)); await shot(host, 'teams-lobby'); await shot(phones[0], 'phone-teams-lobby');
   check((await host.$$eval('.crew-list', (l) => l.map((x) => x.querySelectorAll('.chip').length))).join() === '2,1,0', 'players are listed under their team');
+  const loops = (n) => until(host, (k) => window.loops.length === k, n);
+  await host.click('.bigcode'); await loops(1); await click(host, 'Music and sounds'); await click(host, 'Sounds only'); await click(host, 'Sound off'); await loops(2); check(true, 'the lobby has music, and one button turns it off and on');
   await click(host, 'Start the game');
   for (let n = 0; n < 2; n++) {
     await Promise.all(phones.map((p) => until(p, () => document.querySelector('.answering'))));
+    await until(host, () => window.loops.at(-1) === 17.1);
     // Layla is right, Omar is wrong, and Christopher is right the second time only.
     for (const [i, p] of phones.entries()) await p.evaluate((k) => document.querySelectorAll('.answers button')[k].click(), [0, 1, 1 - n][i]);
     await until(host, () => document.querySelector('.revealed')); await host.evaluate(() => document.querySelector('#next').click());
@@ -106,12 +111,12 @@ try {
       await host.reload(); await until(host, () => document.querySelectorAll('.board li').length === 2);
       check(/^1Front Office/.test(await host.$eval('.board li', (l) => l.textContent)), 'the scoreboard shows teams, also after a host reload');
       for (const p of phones) await until(p, () => document.querySelector('#status').hidden);
-      await new Promise((r) => setTimeout(r, 1000)); await shot(host, 'teams-board'); await shot(phones[0], 'phone-teams-board');
+      await new Promise((r) => setTimeout(r, 1000)); await host.click('.board h1'); await loops(1); await shot(host, 'teams-board'); await shot(phones[0], 'phone-teams-board');
     }
     await host.evaluate(() => document.querySelector('#next').click());
   }
   await until(host, () => document.querySelectorAll('.place').length === 2); await until(phones[0], () => document.querySelectorAll('.standings').length === 2);
-  await shot(host, 'teams-end'); await shot(phones[0], 'phone-teams-end');
+  await until(host, () => window.loops.at(-1) === 15.5); check((await host.evaluate(() => window.loops.join())) === '18.5,17.1,18.5,15.5', `each part of the game has its own music, also after a reload (${await host.evaluate(() => window.loops.join())})`); await shot(host, 'teams-end'); await shot(phones[0], 'phone-teams-end');
   await click(host, 'Fun awards'); await until(host, () => document.querySelector('.awards .last')); await new Promise((r) => setTimeout(r, 5200)); await shot(host, 'teams-awards'); await click(host, 'Full results'); await until(host, () => document.querySelectorAll('.results ol li').length === 3); check((await host.$$('.team-scores li')).length === 2, 'full results list teams and players'); await shot(host, 'teams-results');
   await click(host, 'Back to quizzes'); await until(host, () => document.querySelector('.quizzes li')); await pick();
   check((await host.$$eval('.team-row input', (l) => l.map((x) => x.value))).join() === 'Front Office,Housekeeping,Food and Beverage', 'team names are remembered');
