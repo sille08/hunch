@@ -490,7 +490,7 @@ const VIEWS = {
         h('p', { class: 'bigcode', 'aria-label': `Game code ${room.code}` }, room.code.slice(0, 3), h('span', {}, room.code.slice(3))),
         h('img', { src: room.qr, alt: 'QR code that opens the join page', width: 240, height: 240 }),
         h('p', {}, 'or scan with your phone')),
-      h('section', { class: 'people' }, h('h1', { id: 'count' }), h('ul', { id: 'badges', class: state.teams && 'by-team' })),
+      h('h1', { id: 'count' }), h('ul', { class: 'side' }), h('ul', { class: 'side' }),
       bar(next('Start the game')));
     music('lobby');
   },
@@ -646,10 +646,15 @@ function draw() {
       if (!seen.has(p.id)) b.classList.add('new');
       return b;
     });
-    document.getElementById('badges').replaceChildren(...(state.teams?.map((t) => {
+    const items = state.teams?.map((t) => {
       const members = state.players.filter((p) => p.team === t.id);
       return h('li', { class: 'crew-list' }, h('h2', { class: `t${t.color}`, dir: 'auto' }, t.name, h('span', {}, members.length)), h('ul', {}, badges(members)));
-    }) ?? badges(state.players)));
+    }) ?? badges(state.players);
+    // Teams keep their order, half on each side of the code. Players take turns, so nobody changes side when someone joins.
+    const onLeft = (i) => (state.teams ? i < items.length / 2 : i % 2 === 0);
+    const [left, right] = document.querySelectorAll('.side');
+    left.replaceChildren(...items.filter((_, i) => onLeft(i)));
+    right.replaceChildren(...items.filter((_, i) => !onLeft(i)));
     if (ids.some((id) => !seen.has(id))) sound('join');
     seen = new Set(ids);
   }
