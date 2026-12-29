@@ -13,7 +13,7 @@ const LOWERS = ['#2f2d3a', '#26406f', '#c9b48c', '#f1ede4', '#6b6f78', '#5b4030'
 const tone = (hex, by) => `#${[1, 3, 5].map((i) => Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * by)).toString(16).padStart(2, '0')).join('')}`;
 
 // Every drawing carries the same definitions, so it does not matter which copy the browser uses.
-const DEFS = `<defs><linearGradient id="p-lit"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/><stop offset=".62" stop-opacity="0"/><stop offset="1" stop-opacity=".3"/></linearGradient><linearGradient id="p-down" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".45" stop-opacity="0"/><stop offset="1" stop-opacity=".26"/></linearGradient><radialGradient id="p-warm"><stop offset="0" stop-color="#e8483a" stop-opacity=".2"/><stop offset="1" stop-color="#e8483a" stop-opacity="0"/></radialGradient><clipPath id="p-low"><path d="M-60 240H260V450H-60Z"/></clipPath></defs>`;
+const DEFS = `<defs><linearGradient id="p-lit"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/><stop offset=".62" stop-opacity="0"/><stop offset="1" stop-opacity=".3"/></linearGradient><linearGradient id="p-down" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".45" stop-opacity="0"/><stop offset="1" stop-opacity=".26"/></linearGradient><radialGradient id="p-warm"><stop offset="0" stop-color="#e8483a" stop-opacity=".2"/><stop offset="1" stop-color="#e8483a" stop-opacity="0"/></radialGradient><clipPath id="p-low"><path d="M-60 245H260V450H-60Z"/></clipPath></defs>`;
 
 const fill = (d, color, more = '') => `<path d="${d}" fill="${color}" ${more}/>`;
 const line = (d, w = 2.5, color = INK) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -86,6 +86,14 @@ const skirt = ({ w, h }, c, end, wide) => shape(`M${100 - w - 2} 204L${100 - h -
 const panels = (b, c, end = 256) => shape(`M84 129L${110 - b.s} 136Q${102 - b.s} 138 ${102 - b.s} 150Q${flank(b, -1)}L${97 - b.h} ${end}H87Q91 190 84 129Z`, c) + shape(`M116 129L${90 + b.s} 136Q${98 + b.s} 138 ${98 + b.s} 150Q${flank(b, 1)}L${103 + b.h} ${end}H113Q109 190 116 129Z`, c);
 const lapels = (c) => shape('M84 126 73 138 79 158 90 176Q90 148 84 126ZM116 126 127 138 121 158 110 176Q110 148 116 126Z', c);
 
+// Maldivian clothes. A feyli is a wrapped cloth, black with white and brown bands above the hem. A libaas is worn over one,
+// and its boavalhu is the wide neckline of gold and silver braid.
+const hoop = ({ h }, y, wide = 4) => `M${100 - h - wide} ${y}Q100 ${y + 11} ${100 + h + wide} ${y}`;
+const feyli = (b, end = 396, base = '#1f1c22') => skirt(b, base, end, 0) + line(hoop(b, end - 52, 0) + hoop(b, end - 30, 0), 6, '#f1ede4') + line(hoop(b, end - 41, 1), 4, '#7a4b2a') + line(hoop(b, end - 18, 2), 1.8, '#f1ede4') + crease(`M108 256Q112 320 106 ${end + 2}`, 2.6, 0.5);
+/** Only the part below the waist, so that it does not show beside a shirt. */
+const low = (markup) => `<g clip-path="url(#p-low)">${markup}</g>`;
+const boavalhu = (bands) => bands.map(([w, color]) => `<path d="M80 129Q79 173 100 175T120 129" fill="none" stroke="${color}" stroke-width="${w}"/>`).join('');
+const libaas = (c, k, b, bands, cuff) => low(feyli(b) + skirt(b, c, 334, 4)) + long(b, c) + shape(`M85 130L${110 - b.s} 136Q${102 - b.s} 138 ${102 - b.s} 150Q${flank(b, -1)}Q${98 - b.h} 240 ${92 - b.h} 336Q100 347 ${108 + b.h} 336Q${102 + b.h} 240 ${flankUp(b)}Q${98 + b.s} 138 ${90 + b.s} 136L115 130Q100 143 85 130Z`, c) + folds(b) + crease(`M84 262Q80 300 78 338M114 258Q119 300 118 340`, 2.4, 0.14) + neck(k, 'M85 106V130Q84 164 100 165T115 130V106Z') + boavalhu(bands) + cuff(98 - b.s);
 // Swimwear, drawn like the other clothes: plain shapes that cover well, and no body details.
 const swimTop = (c, b) => shape(`M${106 - b.s} 158Q${112 - b.s} 150 82 146L85 134H90L92 152Q100 160 108 152L110 134H115L118 146Q${88 + b.s} 150 ${94 + b.s} 158L${95 + b.s} 182Q100 192 ${105 - b.s} 182Z`, c);
 const swimBottom = ({ h }, c) => shape(`M${97 - h} 238Q100 246 ${103 + h} 238L${103 + h} 262Q${93 + h} 272 108 284H92Q${107 - h} 272 ${97 - h} 262Z`, c);
@@ -106,7 +114,7 @@ const TOPS = [
   ['Blouse', (c, k, b) => long(b, c) + shape(body(b, 250), c) + folds(b) + neck(k, 'M86 106V130L100 156 114 130V106Z') + shape('M85 126Q74 134 82 142 78 150 90 152 88 162 100 164 98 148 85 126Z', tone(c, 1.08)) + shape('M115 126Q126 134 118 142 122 150 110 152 112 162 100 164 102 148 115 126Z', tone(c, 1.08)) + buttons(176, 240, GOLD)],
   ['Summer dress', (c, k, b) => shape(body(b), k) + skirt(b, c, 330, 13) + shape(`M${102 - b.w} 208Q${100 - b.s + 10} 184 ${100 - b.s + 13} 166 88 156 100 172 112 156 ${100 + b.s - 13} 166 ${100 + b.s - 10} 184 ${98 + b.w} 208Q100 214 ${102 - b.w} 208Z`, c) + line(`M${100 - b.s + 16} 166 81 133M${100 + b.s - 16} 166 119 133`, 4, c) + neck(k, 'M86 106V139H114V106Z') + crease(`M${102 - b.w} 208Q100 215 ${98 + b.w} 208`, 3, 0.25) + [[82, 240], [108, 232], [96, 268], [122, 272], [72, 290], [104, 304], [128, 312], [82, 318]].map(([x, y]) => flower(x, y, 3.6, trim(c))).join(''), 'whole'],
   ['Long dress', (c, k, b) => long(b, c) + skirt(b, c, 402, 8) + shape(body(b, 212), c) + neck(k) + crease('M83 132Q100 152 117 132', 2, 0.25) + line(`M${98 - b.w} 208Q100 215 ${102 + b.w} 208`, 5, tone(c, 0.7)) + shape('M95 206h10v10h-10Z', GOLD), 'whole'],
-  ['Dhivehi libaas', (c, k, b) => long(b, c) + skirt(b, c, 396, 4) + shape(body(b, 230), c) + crease(`M${100 - b.w} 212Q100 222 ${100 + b.w} 212`, 2) + shape('M80 129Q76 176 100 180T120 129L114 126H86Z', GOLD) + line('M84 131Q82 170 100 173T116 131', 2.2, '#fff6dc') + line('M87 133Q87 163 100 166T113 133', 2.2, '#8f1f2b') + line('M89 135Q90 157 100 159T111 135', 1.8, '#fff6dc') + neck(k) + line(`M${100 - b.s - 14} 244h16`, 5, GOLD) + line('M66 388Q100 402 134 388', 4, GOLD), 'whole'],
+  ['Dhivehi libaas', (c, k, b) => libaas(c, k, b, [[19, '#b98518'], [17, GOLD], [12, '#f1ede4'], [9, '#1f1c22'], [6.5, GOLD], [2.4, '#b3282d']], (x) => line(`M${x - 5} 240h8`, 5, GOLD) + line(`M${x - 6} 246h10`, 2.4, '#f1ede4')) + line(hoop(b, 326, 7), 5, GOLD) + line(hoop(b, 331, 7), 1.6, '#f1ede4'), 'whole'],
   ['Vest top', (c, k, b) => shape(body(b), k) + shape(`M80 131 72 134Q74 160 ${108 - b.s} 172 ${106 - b.s} 185 ${98 - b.w} 205L${97 - b.h} 254Q100 260 ${103 + b.h} 254L${102 + b.w} 205Q${94 + b.s} 185 ${92 + b.s} 172 126 160 128 134L120 131Q116 156 100 156T80 131Z`, c) + folds(b) + neck(k, 'M86 106V139H114V106Z')],
   ['Striped T-shirt', (c, k, b) => tee(b, c) + [168, 184, 200, 216, 232, 246].map((y) => line(`M${y < 205 ? 108 - b.s + (y - 168) / 4 : 99 - b.h} ${y}H${y < 205 ? 92 + b.s - (y - 168) / 4 : 101 + b.h}`, 5, trim(c))).join('') + neck(k) + crease('M83 132Q100 152 117 132', 2, 0.22)],
   ['Long-sleeved top', (c, k, b) => long(b, c) + shape(body(b), c) + folds(b) + neck(k) + crease('M83 132Q100 152 117 132', 2, 0.22)],
@@ -154,9 +162,16 @@ const TOPS = [
   ['Mini dress', (c, k, b) => bare(b, k) + skirt(b, c, 294, 0) + shape(`M${103 - b.w} 210L${103 - b.s} 175 ${106 - b.s} 158 ${112 - b.s} 156Q100 164 ${88 + b.s} 156L${94 + b.s} 158 ${97 + b.s} 175 ${97 + b.w} 210Q100 216 ${103 - b.w} 210Z`, c) + line(`M${114 - b.s} 158 82 133M${86 + b.s} 158 118 133`, 3, c) + folds(b) + line(`M${98 - b.h} 286Q100 297 ${102 + b.h} 286`, 4, trim(c)), 'whole'],
   // A woman wears a swim top.
   ['No shirt', (c, k, b) => bare(b, k, 246) + (b.woman ? swimTop(c, b) : crease(`M${114 - b.s} 174Q${128 - b.s} 184 97 176M${86 + b.s} 174Q${72 + b.s} 184 103 176`, 2, 0.12) + crease('M100 186V222', 1.6, 0.08))],
+  ['Everyday libaas', (c, k, b) => libaas(c, k, b, [[11, trim(c)], [4, c]], (x) => line(`M${x - 5} 244h8`, 5, trim(c))) + line(hoop(b, 328, 7), 5, trim(c)), 'whole'],
+  ['Dhigu hedhun', (c, k, b) => long(b, c) + skirt(b, c, 400, 6) + shape(body(b, 212), c) + folds(b) + neck(k) + crease('M94 152V204M100 150V206M106 152V204', 1.6, 0.16) + [[82, 250], [104, 244], [120, 262], [90, 284], [112, 296], [78, 312], [98, 326], [124, 330], [84, 354], [108, 362]].map(([x, y]) => `<g opacity=".55">${flower(x, y, 4, tone(c, c === '#15131a' ? 3 : 1.3), tone(c, 0.7))}</g>`).join('') + shape('M85 125Q72 132 76 146 88 154 99 145L100 138Q90 134 85 125ZM115 125Q128 132 124 146 112 154 101 145L100 138Q110 134 115 125Z', '#fffaf0') + line('M77 146Q88 153 98 146M123 146Q112 153 102 146', 1.6, '#d9cdb8') + buttons(156, 190, '#fffaf0') + line(`M${93 - b.s} 245h7`, 6, '#fffaf0') + line(hoop(b, 390, 8), 7, '#fffaf0') + line(hoop(b, 390, 8), 1.4, '#d9cdb8'), 'whole'],
+  ['Hedhun buri', (c, k, b) => low(skirt(b, '#1f1c22', 312, 6)) + line(hoop(b, 298, 6) + hoop(b, 306, 6), 2.8, '#f1ede4') + line('M112 262Q120 286 118 312', 2.8, '#f1ede4') + crease('M84 262 78 308M94 264 91 314M104 264 105 314', 2, 0.5) + short(b, c, trim(c)) + shape(body(b, 262), c) + folds(b) + [[82, 160], [116, 166], [98, 186], [80, 206], [118, 210], [98, 232], [76, 244], [122, 246]].map(([x, y]) => flower(x, y, 4, trim(c), GOLD)).join('') + neck(k) + line('M84 128Q88 144 100 148 112 144 116 128', 4, trim(c)), 'whole'],
+  ['White shirt and feyli', (c, k, b) => low(feyli(b)) + long(b, '#f7f5f2') + shape(body(b, 256), '#f7f5f2') + folds(b) + neck(k, 'M86 106V130L100 148 114 130V106Z') + crease('M100 150V258', 1.4, 0.3) + buttons(164, 250, '#b9b3a8', 102.5) + crease('M110 172h15v15h-15Z', 1.3, 0.25) + collar('#ffffff', 145), 'whole'],
+  ['T-shirt and mundu', (c, k, b) => low(mundu(b, c)) + tee(b, '#f7f5f2') + neck(k) + crease('M83 132Q100 152 117 132', 2, 0.22), 'whole'],
 ];
 
 // ---- bottoms: `c` is the chosen colour ----
+// A mundu is a man's everyday sarong, plain or checked.
+const mundu = (b, c) => skirt(b, c, 392, 1) + line([284, 312, 340, 368].map((y) => hoop(b, y, 2)).join(''), 1.8, trim(c)) + line([-28, -14, 0, 14, 28].map((x) => `M${100 + x} 250V${396 - Math.abs(x) / 6}`).join(''), 1.4, trim(c)) + crease('M110 254Q116 320 109 396', 3, 0.3);
 const DENIM = '#54749f';
 const trousers = ({ h }, c, end = 406, wide = 0) => {
   const k = (h - 35) * 0.7;
@@ -188,11 +203,13 @@ const BOTTOMS = [
   ['Frilled long skirt', (c, b) => skirt(b, c, 398, 9) + [306, 352].map((y) => line(`M${95 - b.h - (y - 300) / 12} ${y}q8 7 16 1t16 2 16-1 16 1 ${b.h > 40 ? '16 1 16-2' : '16-2'}`, 3, tone(c, 0.78))).join('')],
   ['Turned-up chinos', (c, b) => trousers(b, c, 394) + shape('M71 386H98V396H71ZM102 386H129V396H102Z', tone(c, 1.15))],
   ['Football shorts', (c, b) => shorts(b, c, 312) + line(`M${96 - b.h} 262 ${93 - b.h} 308M${104 + b.h} 262 ${107 + b.h} 308`, 4, trim(c)) + line(`M${95 - b.h} 311Q82 317 97 312M103 312Q118 317 ${105 + b.h} 311`, 3, trim(c))],
-  ['Feyli', (c, b) => skirt(b, '#1f1c22', 396, 0) + line(`M${96 - b.h} 344Q100 355 ${104 + b.h} 344M${96 - b.h} 366Q100 377 ${104 + b.h} 366`, 7, '#f1ede4') + line(`M${96 - b.h} 355Q100 366 ${104 + b.h} 355`, 5, '#7a4b2a') + crease('M108 256Q112 320 106 398', 2.6, 0.5)],
+  ['Feyli', (c, b) => feyli(b)],
   ['Swim trunks', (c, b) => shorts(b, c, 292) + line(`M${96 - b.h} 260 ${94 - b.h} 288M${104 + b.h} 260 ${106 + b.h} 288`, 4, trim(c)) + line('M97 256 94 270M103 256 106 270', 1.8, '#fff')],
   ['Mini skirt', (c, b) => skirt(b, c, 298, 3)],
   ['Short shorts', (c, b) => shorts(b, c, 284) + line(`M${97 - b.h} 281Q83 287 98 283M102 283Q117 287 ${103 + b.h} 281`, 3, tone(c, 0.8))],
   ['Short denim shorts', (c, b) => shorts(b, DENIM, 282) + line(`M${97 - b.h} 281l4 3 5-2 4 4 5-3 5 3 4-3M${103 + b.h} 281l-4 3-5-2-4 4-5-3-5 3-4-3`, 1.6, '#dfe8f4')],
+  ['Mundu', (c, b) => mundu(b, c)],
+  ['Dark red feyli', (c, b) => feyli(b, 396, '#6b1a26')],
 ];
 
 const both = (one) => one + mirror(one);
@@ -221,6 +238,7 @@ const SHOES = [
   ['Loafers', (k) => both(shape(FOOT, k) + shape('M62 415Q66 407 76 406 88 408 95 402L96 414Q95 422 84 423 62 425 62 415Z', '#7a4526', 1, 'down') + line('M61 422Q78 426 96 419', 2.6) + line('M71 409Q78 413 85 408', 3, '#4b2d20'))],
   ['Black smart shoes', () => both(shape('M76 396H94L96 412Q96 421 86 422 62 424 61 418 62 410 76 402Z', '#1c1a20', 1, 'down') + line('M61 421Q78 426 96 418', 3, '#000') + fill('M66 412q6-5 11-5-3 5-11 5Z', '#fff', 'opacity=".45"') + line('M80 403 89 405M78 407 87 409', 1.4, '#6b6f78'))],
   ['Football boots', () => both(shape('M76 376H94V398H76Z', '#f7f5f2') + line('M76 380H94', 3, '#2d53b8') + shape('M76 395H94L97 410Q98 420 86 421 62 422 61 416 62 407 76 400Z', '#c8e000') + line('M80 402 90 405M77 406 87 409', 1.6) + line('M66 423v2M74 424v2M84 424v2M92 422v2', 3))],
+  ['Barefoot with gold anklets', (k) => both(shape(FOOT, k) + crease('M69 415v6M73 416v6M77 416v6M81 416v5', 1.2, 0.3) + line('M76 398Q85 402 94 398', 4, '#b98518') + line('M76 398Q85 402 94 398', 2.6, GOLD) + [79, 85, 91].map((x) => dot(x, 402.5, 1.5, GOLD)).join(''))],
 ];
 
 // ---- the head. Hair, hats and glasses use their own smaller scale: a head from 31 to 69 across and 20 to 71 down ----
@@ -337,6 +355,11 @@ const HEADWEAR = [
   ['Wide sun hat', (c) => shape('M32 27Q32 8 50 8T68 27Z', '#fbe9d3') + shape('M32 21Q50 27 68 21L69 29H31Z', c) + shape('M0 36Q22 23 50 26 78 23 100 36 78 40 50 36 22 40 0 36Z', '#fbe9d3') + flower(66, 25, 4, trim(c)), 'top'],
   ['Panama hat', () => shape('M32 27 35 9Q43 5 50 9 57 5 65 9L68 27Z', '#f4eee0') + shape('M33 20Q50 25 67 20L68 28H32Z', '#26232b') + shape('M17 30Q32 24 50 26 68 24 83 30 68 36 50 33 32 36 17 30Z', '#f4eee0'), 'top'],
   ['Flat cap', () => shape('M27 33Q23 13 46 11 72 9 74 31Q50 24 27 33Z', '#6b6f78') + shape('M27 33Q50 23 75 31 72 35 50 32 34 34 27 33Z', '#54575f') + crease('M34 16Q44 22 44 28M56 12Q58 20 58 26', 1, 0.25), 'top'],
+  ['Head wrap', () => shape('M28 34Q25 11 50 11T72 34Q50 26 28 34Z', '#f7f5f2') + shape('M27 27Q50 17 73 27V35Q50 25 27 35Z', '#1f1c22') + line('M28 31Q50 21 72 31', 1.3, '#f1ede4') + shape('M70 28 82 23 80 31 85 38 72 34Z', '#1f1c22') + crease('M40 14Q36 18 35 23M58 13Q63 17 64 23', 1, 0.3), 'top'],
+  ['Thaakihaa', (c) => shape('M31 32Q30 10 50 10T69 32Q50 25 31 32Z', c) + line('M31.5 28Q50 21 68.5 28', 2, trim(c)) + [35, 42.5, 50, 57.5, 65].map((x) => fill(`M${x} ${15.5 + Math.abs(x - 50) / 6}l2.500 3-2.500 3-2.500-3Z`, trim(c))).join(''), 'top'],
+  ['Palm leaf hat', () => shape('M50 1 97 33Q74 40 50 36T3 33Z', '#dcc07c') + crease('M50 2 20 35M50 2 36 36M50 2V36M50 2 64 36M50 2 80 35', 1, 0.28) + crease('M27 18Q50 25 73 18M14 27Q50 35 86 27', 1, 0.28), 'top'],
+  ['Bun cover', () => shape('M66 20Q70 8 81 12 91 17 87 28 81 37 71 32 65 28 66 20Z', '#b3282d') + line('M69 17Q76 23 74 32M76 12Q83 20 82 33', 1.6, GOLD) + line('M66 21Q66 29 72 32.5', 3.2, GOLD) + dot(79, 22, 2, GOLD)],
+  ['Lace veil', () => shape('M32 25Q36 11 50 11T68 25Q80 40 83 76 77 82 73 77 74 48 65 27 50 19 35 27 26 48 27 77 23 82 17 76 20 40 32 25Z', '#fffaf0') + [[22, 72], [24, 58], [26, 46], [30, 34], [78, 72], [76, 58], [74, 46], [70, 34]].map(([x, y]) => dot(x, y, 1.1, '#d9cdb8')).join('') + [38, 44, 50, 56, 62].map((x) => ring(x, 17.5 + Math.abs(x - 50) / 3, 1.5, '#fff', 0.4)).join('')],
 ];
 
 const GLASSES = [
@@ -389,6 +412,7 @@ const NECKS = [
   ['Layered necklaces', line('M40 79Q50 93 60 79M38 80Q50 103 62 80M36 81Q50 114 64 81', 1.1, GOLD) + ring(50, 86, 1.4, '#24a3a4', 0.4) + ring(50, 91.5, 1.5, '#fffaf0', 0.4) + ring(50, 97.5, 2.4, GOLD, 0.5)],
   ['Dog tags', line('M38 80Q50 106 62 80', 1.1, '#7b7f88') + `<rect x="46" y="92" width="6" height="10" rx="2.5" fill="#b9bcc4" stroke="#6b6f78" stroke-width=".8" transform="rotate(12 49 97)"/><rect x="49" y="92" width="6" height="10" rx="2.5" fill="#dfe3ea" stroke="#6b6f78" stroke-width=".8" transform="rotate(-8 52 97)"/>`],
   ['Wooden beads', beads('M37 80Q50 104 63 80', '#8a5a35', 4)],
+  ['Fattaru bai', both2('M36 81Q50 108 64 81', 2.2, GOLD) + both2('M35 82Q50 126 65 82', 2.2, GOLD) + [[40, 95], [45, 101], [50, 103.5], [55, 101], [60, 95]].map(([x, y]) => ring(x, y, 2.3, GOLD, 0.6)).join('')],
 ];
 
 // Carried in the hand or worn on the arm. `x` is the middle of the hand that hangs down, at 266 down. The second drawing
@@ -417,32 +441,34 @@ const ITEMS = [
   ['Leather watch', (x) => line(`M${x - 6} 248H${x + 5}`, 5, '#5b3420') + ring(x, 248, 4.8, '#1d2f52', 1.4) + line(`M${x} 245.5V248L${x + 2} 249.5`, 0.9, '#fff')],
   ['Football', (x) => ring(x - 1, 294, 14, '#f7f5f2', 1.4) + fill(`M${x - 1} 287l6.500 4.700-2.500 7.600h-8l-2.500-7.600Z`, INK) + line(`M${x - 1} 287V280.500M${x + 5.5} 291.700l6-2M${x + 3} 299.300l4 5.500M${x - 5} 299.300l-4 5.500M${x - 7.5} 291.700l-6-2`, 1.4)],
   ['Beach towel', (x) => shape(`M${x - 15} 268Q${x} 262 ${x + 13} 268V326H${x - 15}Z`, '#f7f5f2') + [280, 294, 308].map((y) => fill(`M${x - 15} ${y}H${x + 13}v7H${x - 15}Z`, '#24a3a4')).join('') + crease(`M${x - 4} 268V326`, 2, 0.2) + shape(`M${x - 12} 262Q${x} 257 ${x + 10} 262L${x + 8} 271H${x - 11}Z`, '#e4e0d8')],
+  ['Thick gold bangles', (x) => [240, 245.5, 251].map((y) => line(`M${x - 7} ${y}Q${x} ${y + 3} ${x + 6} ${y}`, 5, '#b98518') + line(`M${x - 7} ${y}Q${x} ${y + 3} ${x + 6} ${y}`, 3.4, GOLD)).join('')],
+  ['Bodu beru drum', (x) => line(`M${x - 12} 284Q${x} 258 ${x + 12} 284`, 2.4, '#c9a56b') + shape(`M${x - 15} 282H${x + 15}Q${x + 22} 312 ${x + 13} 342H${x - 13}Q${x - 22} 312 ${x - 15} 282Z`, '#8a4f2a') + line(`M${x - 15} 284 ${x - 8} 340 ${x - 2} 284 ${x + 4} 340 ${x + 9} 284 ${x + 13} 338`, 1.5, '#e8cf9a') + line(`M${x - 18} 304Q${x} 309 ${x + 18} 304`, 3, '#1f1c22') + `<ellipse cx="${x}" cy="282" rx="15" ry="4.500" fill="#f1e2c4" stroke="#6b4327" stroke-width="1.5"/>`],
 ];
 
 const named = (list) => list.map(([name]) => name);
 
-// Choices made for a man or a woman only. Everything else suits both. The join page shows these first and hides the other
+// Choices made for a man or a woman, in the order the join page shows them: Maldivian clothes first. Everything else suits both. The join page shows these first and hides the other
 // ones behind a button, so a player can still pick any of them.
 const FOR_MEN = {
   beard: named(BEARDS).slice(1),
   hair: ['Short hair', 'Side parting', 'Spiky hair', 'Buzz cut', 'Swept-back hair', 'Curly hair', 'Tied-back hair', 'Thinning hair'],
-  wear: ['Turban', 'Prayer cap', 'Panama hat', 'Flat cap'],
-  top: ['Suit and tie', 'Waistcoat and bow tie', 'Kurta', 'Linen shirt', 'Shirt and tie', 'Three-piece suit', 'Dinner jacket', 'Basketball vest', 'Thobe', 'Safari shirt', 'Open shirt', 'Silky evening shirt', 'No shirt'],
-  bottom: ['Swim trunks', 'Cargo shorts', 'Swim shorts', 'Turned-up chinos', 'Football shorts'],
+  wear: ['Head wrap', 'Thaakihaa', 'Palm leaf hat', 'Turban', 'Prayer cap', 'Panama hat', 'Flat cap'],
+  top: ['White shirt and feyli', 'T-shirt and mundu', 'Suit and tie', 'Waistcoat and bow tie', 'Kurta', 'Linen shirt', 'Shirt and tie', 'Three-piece suit', 'Dinner jacket', 'Basketball vest', 'Thobe', 'Safari shirt', 'Open shirt', 'Silky evening shirt', 'No shirt'],
+  bottom: ['Feyli', 'Mundu', 'Dark red feyli', 'Swim trunks', 'Cargo shorts', 'Swim shorts', 'Turned-up chinos', 'Football shorts'],
   shoes: ['Smart shoes', 'Loafers', 'Black smart shoes', 'Football boots'],
-  glasses: ['Half-rim glasses'], ear: ['Stud in one ear'], neck: ['Dog tags', 'Wooden beads'], item: ['Briefcase', 'Leather watch', 'Football'],
+  glasses: ['Half-rim glasses'], ear: ['Stud in one ear'], neck: ['Dog tags', 'Wooden beads'], item: ['Briefcase', 'Leather watch', 'Football', 'Bodu beru drum'],
 };
 const FOR_WOMEN = {
   face: FACES.filter(([, , , , made]) => made).map(([name]) => name),
   hair: ['Long straight hair', 'Long wavy hair', 'Bob', 'Hair in a bun', 'Ponytail', 'Braids', 'Pixie cut', 'Long curly hair', 'Long hair with a fringe', 'Low side bun', 'High ponytail', 'Half-up hair'],
-  wear: [...named(HEADWEAR).filter((name) => /headscarf/i.test(name)), 'Flower crown', 'Headband', 'Bow in the hair', 'Wide sun hat'],
-  top: ['Blouse', 'Summer dress', 'Long dress', 'Dhivehi libaas', 'Cardigan', 'Sari', 'Party dress', 'Abaya', 'Flowery long dress', 'Wrap top', 'Frilled top', 'Fitted jacket and blouse', 'Front desk dress', 'Long tunic', 'Modest swimsuit', 'Evening gown', 'Jumpsuit', 'Bikini', 'Bikini and sarong', 'Swimsuit', 'Beach cover-up', 'Cocktail dress', 'Fitted party dress', 'Halter party dress', 'Mini dress', 'Crop top', 'Sleeveless crop top'],
+  wear: ['Bun cover', 'Lace veil', ...named(HEADWEAR).filter((name) => /headscarf/i.test(name)), 'Flower crown', 'Headband', 'Bow in the hair', 'Wide sun hat'],
+  top: ['Dhivehi libaas', 'Everyday libaas', 'Dhigu hedhun', 'Hedhun buri', 'Blouse', 'Summer dress', 'Long dress', 'Cardigan', 'Sari', 'Party dress', 'Abaya', 'Flowery long dress', 'Wrap top', 'Frilled top', 'Fitted jacket and blouse', 'Front desk dress', 'Long tunic', 'Modest swimsuit', 'Evening gown', 'Jumpsuit', 'Bikini', 'Bikini and sarong', 'Swimsuit', 'Beach cover-up', 'Cocktail dress', 'Fitted party dress', 'Halter party dress', 'Mini dress', 'Crop top', 'Sleeveless crop top'],
   bottom: ['Knee-length skirt', 'Long skirt', 'Pleated skirt', 'Leggings', 'Wide trousers', 'Pencil skirt', 'Denim skirt', 'Flared jeans', 'Cropped trousers', 'Frilled long skirt', 'Mini skirt', 'Short shorts', 'Short denim shorts'],
-  shoes: ['Heels', 'Black heels', 'Flat shoes', 'White heels', 'Gold heels', 'Wedge sandals', 'Ankle boots'],
+  shoes: ['Barefoot with gold anklets', 'Heels', 'Black heels', 'Flat shoes', 'White heels', 'Gold heels', 'Wedge sandals', 'Ankle boots'],
   glasses: ['Heart glasses', 'Cat-eye glasses', 'Large sunglasses'],
   ear: ['Gold hoops', 'Silver hoops', 'Pearl earrings', 'Long earrings', 'Flower in the hair', 'Pearl drops', 'Gold bell earrings', 'Hair clips'],
-  neck: ['Pearl necklace', 'Heart pendant', 'Choker', 'Layered necklaces'],
-  item: ['Handbag', 'Evening bag', 'Beach bag', 'Hand fan'],
+  neck: ['Fattaru bai', 'Pearl necklace', 'Heart pendant', 'Choker', 'Layered necklaces'],
+  item: ['Thick gold bangles', 'Bodu beru drum', 'Handbag', 'Evening bag', 'Beach bag', 'Hand fan'],
 };
 export const isOutfit = (a) => Boolean(TOPS[a.top][2]); // A dress or a suit that leaves nothing to see of the bottoms.
 export const coversEars = (a) => HEADWEAR[a.wear][2] === 'all';
@@ -475,8 +501,8 @@ export const PEOPLE_PARTS = [
 export function choicesFor({ key, names, count }, woman) {
   const all = Array.from({ length: count }, (_, i) => i);
   if (key === 'build') return { made: all.filter((i) => isWoman({ build: i }) === woman), both: [], other: [] };
-  const [mine, theirs] = (woman ? [FOR_WOMEN, FOR_MEN] : [FOR_MEN, FOR_WOMEN]).map((list) => all.filter((i) => list[key]?.includes(names?.[i])));
-  return { made: mine, both: all.filter((i) => !mine.includes(i) && !theirs.includes(i)), other: theirs };
+  const [mine, theirs] = (woman ? [FOR_WOMEN, FOR_MEN] : [FOR_MEN, FOR_WOMEN]).map((list) => (list[key] ?? []).map((name) => names.indexOf(name)));
+  return { made: mine, both: all.filter((i) => !mine.includes(i) && !theirs.includes(i)), other: theirs.filter((i) => !mine.includes(i)) };
 }
 
 // What "Surprise me" picks from. Only a starting point: players can choose any mix. Zeros make plain choices more likely.
@@ -490,7 +516,7 @@ const LOOKS = [
     ...ANY, build: [0, 0, 2, 3, 7], face: names(FACES, 'Smile', 'Big grin', 'Laughing', 'Wink', 'Thoughtful'), beard: [0, 0, 1, 1, 2, 3, 4, 5],
     hair: names(HAIR, 'Short hair', 'Side parting', 'Spiky hair', 'Tousled hair', 'Afro', 'No hair', 'Buzz cut', 'Swept-back hair', 'Curly hair', 'Tied-back hair', 'Thinning hair'),
     wear: [0, 0, 0, 0, ...names(HEADWEAR, 'Cap', 'Captain’s cap', 'Chef’s hat', 'Dive mask', 'Headphones', 'Cap worn backwards', 'Bucket hat', 'Prayer cap', 'Reception headset', 'Panama hat', 'Flat cap')],
-    top: names(TOPS, 'T-shirt', 'Football shirt', 'Polo shirt', 'Tropical shirt', 'Office shirt', 'Resort uniform', 'Suit and tie', 'Waistcoat and bow tie', 'Hoodie', 'Denim jacket', 'Striped T-shirt', 'Long-sleeved top', 'Knitted jumper', 'Blazer and T-shirt', 'Leather jacket', 'Kurta', 'Rash vest', 'Linen shirt', 'Linen shirt', 'Shirt and tie', 'Three-piece suit', 'Dinner jacket', 'Basketball vest', 'Safari shirt'),
+    top: names(TOPS, 'T-shirt', 'Football shirt', 'Polo shirt', 'Tropical shirt', 'Office shirt', 'Resort uniform', 'Suit and tie', 'Waistcoat and bow tie', 'Hoodie', 'Denim jacket', 'Striped T-shirt', 'Long-sleeved top', 'Knitted jumper', 'Blazer and T-shirt', 'Leather jacket', 'Kurta', 'Rash vest', 'Linen shirt', 'Linen shirt', 'Shirt and tie', 'Three-piece suit', 'Dinner jacket', 'Basketball vest', 'Safari shirt', 'White shirt and feyli', 'White shirt and feyli', 'T-shirt and mundu'),
     bottom: names(BOTTOMS, 'Trousers', 'Trousers', 'Jeans', 'Shorts', 'Denim shorts', 'Joggers', 'Cargo shorts', 'Black jeans', 'Checked trousers', 'Turned-up chinos'), shoes: names(SHOES, 'White trainers', 'Black trainers', 'Smart shoes', 'Sandals', 'Red trainers', 'Blue trainers', 'Boots', 'Loafers', 'Black smart shoes'),
   },
   {
@@ -498,7 +524,7 @@ const LOOKS = [
     hair: names(HAIR, 'Long straight hair', 'Long wavy hair', 'Bob', 'Hair in a bun', 'Ponytail', 'Afro', 'Pixie cut', 'Long curly hair', 'Long hair with a fringe', 'Low side bun', 'High ponytail', 'Half-up hair'),
     wear: [0, 0, 0, 0, ...names(HEADWEAR, 'Headscarf in the colour of the clothes', 'Black headscarf', 'Cream headscarf', 'Patterned headscarf', 'Sky blue headscarf', 'White headscarf', 'Rose headscarf', 'Headscarf with a band', 'Wide sun hat', 'Captain’s cap', 'Reception headset')],
     ear: [0, 1, 2, 3, 4, 5, ...names(EARS, 'Pearl drops', 'Gold bell earrings')], neck: [0, 0, 0, ...names(NECKS, 'Heart pendant', 'Layered necklaces', 'Pearl necklace', 'Gold chain', 'Shell necklace', 'Neck scarf', 'Name tag')],
-    top: names(TOPS, 'T-shirt', 'Tropical shirt', 'Resort uniform', 'Denim jacket', 'Blouse', 'Blouse', 'Long dress', 'Dhivehi libaas', 'Striped T-shirt', 'Knitted jumper', 'Cardigan', 'Blazer and T-shirt', 'Spa tunic', 'Sari', 'Abaya', 'Flowery long dress', 'Wrap top', 'Frilled top', 'Fitted jacket and blouse', 'Front desk dress', 'Long tunic', 'Evening gown', 'Jumpsuit'),
+    top: names(TOPS, 'T-shirt', 'Tropical shirt', 'Resort uniform', 'Denim jacket', 'Blouse', 'Blouse', 'Long dress', 'Dhivehi libaas', 'Dhivehi libaas', 'Everyday libaas', 'Dhigu hedhun', 'Hedhun buri', 'Striped T-shirt', 'Knitted jumper', 'Cardigan', 'Blazer and T-shirt', 'Spa tunic', 'Sari', 'Abaya', 'Flowery long dress', 'Wrap top', 'Frilled top', 'Fitted jacket and blouse', 'Front desk dress', 'Long tunic', 'Evening gown', 'Jumpsuit'),
     bottom: names(BOTTOMS, 'Trousers', 'Jeans', 'Long skirt', 'Beach sarong', 'Wide trousers', 'Black jeans', 'Flared jeans', 'Cropped trousers', 'Frilled long skirt'), shoes: names(SHOES, 'White trainers', 'Sandals', 'Heels', 'Black heels', 'Flat shoes', 'Boots', 'White heels', 'Wedge sandals', 'Ankle boots'),
   },
 ];
@@ -532,15 +558,15 @@ export function personSVG(a, view = 'bust') {
   const [, raised, look, mouth, thin] = FACES[a.face];
   const behind = hides === 'all' ? 'M30 24H70V84H30Z' : hides ? tucked : back;
   const above = hides === 'all' ? '' : hides ? front && SIDES : front;
-  const low = ['full', 'legs', 'carry'].includes(view) || whole; // A bust stops above the legs.
+  const legsShow = ['full', 'legs', 'carry'].includes(view) || whole; // A bust stops above the legs.
   const ear = shape('M69 70Q60 66 60 77T69 92Z', skin) + crease('M66 74q-3 2-1 9', 1.3, 0.3);
-  const carries = low || view === 'carry';
+  const carries = legsShow || view === 'carry';
   return `<svg class="person" viewBox="${VIEWS[view === 'top' && whole ? 'outfit' : view]}" aria-hidden="true">${DEFS}${[
     load?.(build),
     behind && HEAD(shape(behind, tone(lining?.(cloth) ?? dye, lining ? 0.7 : 0.88), 1, 'down')),
     shape(arms.left(build), skin),
-    low && legs(build, skin) + SHOES[a.shoes][1](skin),
-    low && !whole && `<g clip-path="url(#p-low)">${BOTTOMS[a.bottom][1](LOWERS[a.lower], build)}</g>`, // Below the waist, or a skirt shows beside a crop top.
+    legsShow && legs(build, skin) + SHOES[a.shoes][1](skin),
+    legsShow && !whole && low(BOTTOMS[a.bottom][1](LOWERS[a.lower], build)),
     shape(arms.right(build), skin),
     top(cloth, skin, build),
     hands(build, skin),
