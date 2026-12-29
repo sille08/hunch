@@ -18,6 +18,10 @@ Any question can have a picture, for rounds such as "guess the person". It shows
 
 Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**.
 
+### Timing
+
+Before each game, choose the **Time to answer**: the same for every question, from 10 seconds to 2 minutes, or each question's own time from the quiz. Then choose when the **Hint opens**: halfway, after a set number of seconds, when you press **Open the hint** on the big screen, or never. The last choice is remembered in that browser.
+
 ### Music and sounds
 
 The host's computer plays music while people join, think and celebrate, so connect it to speakers. When time runs out there is a boom, a record scratch or a buzzer. The answer then gets a sound that fits: an air horn when everyone was right, a sad trombone when nobody was, and crickets when nobody answered. The button at the bottom of the big screen switches between music and sounds, sounds only, and silence. After a reload, sound comes back at the first click.
@@ -45,7 +49,7 @@ In a team game the host names two to six teams, such as shifts or departments, a
 ## Scoring
 
 - A right answer earns 500 points, plus up to 500 for speed and up to 300 for a streak.
-- Halfway through a question, players can ask for a hint on their phone. A right answer then earns half the points. The hint is the one you wrote for that question, or if there is none, wrong answers are taken away until two answers are left. Polls and true-or-false questions without a written hint have no hint.
+- Halfway through a question, or when the host chose, players can ask for a hint on their phone. A right answer then earns half the points. The hint is the one you wrote for that question, or if there is none, wrong answers are taken away until two answers are left. Polls and true-or-false questions without a written hint have no hint.
 - When a question is about you, you cannot answer it. You earn up to 1,000 points for the share of people who guess wrong.
 - Polls give no points.
 - In a team game, each question earns a team the average of its connected players' points, so a bigger team has no advantage.

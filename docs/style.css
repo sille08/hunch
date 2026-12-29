@@ -29,7 +29,7 @@ button:disabled { opacity: .45; cursor: default; }
 .small { font-size: 15px; padding: 10px 16px; }
 .quiet { background: none; text-decoration: underline; text-underline-offset: 3px; padding-inline: 12px; font-weight: 600; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
-input, textarea { font: 500 17px/1.4 Figtree, system-ui, sans-serif; color: var(--ink); background: var(--white); border: 2px solid var(--ink); border-radius: 12px; padding: 11px 14px; width: 100%; }
+input, textarea, select { font: 500 17px/1.4 Figtree, system-ui, sans-serif; color: var(--ink); background: var(--white); border: 2px solid var(--ink); border-radius: 12px; padding: 11px 14px; width: 100%; }
 input::placeholder, textarea::placeholder { color: #8a6377; }
 textarea { resize: vertical; display: block; }
 .problem { color: #9c1408; font-weight: 700; white-space: pre-line; }
@@ -131,6 +131,9 @@ body:has(.secret) { background: var(--yellow); }
 .mode:has(:checked) { box-shadow: 0 0 0 3px var(--ink); }
 .mode input { flex: none; width: 24px; height: 24px; margin: 0; padding: 0; accent-color: var(--ink); }
 .mode strong { display: block; font: 400 24px/1.15 var(--title); }
+select { min-height: 50px; cursor: pointer; }
+.timing { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.timing legend { grid-column: 1 / -1; font-size: 24px; }
 .team-setup { background: var(--pale); }
 .team-setup .small { justify-self: start; }
 .team-row { flex-wrap: nowrap; }

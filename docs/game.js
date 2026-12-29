@@ -97,8 +97,16 @@ export function peopleQuestions(players, rounds, rand = randomInt) {
   return out;
 }
 
-/** Players may ask for a hint halfway through a question. */
-export const hintMs = (q) => q.seconds * 500;
+/**
+ * How the host times one game. `seconds` is the time for every question, or null for each question's own time. `hint` is when
+ * the hint opens: 'half' way through, after a number of seconds, when the host presses a 'button', or 'off'.
+ */
+export function cleanTiming({ seconds, hint } = {}) {
+  const same = Number.isInteger(seconds) && seconds >= 5 && seconds <= 120 ? seconds : null;
+  // A number needs one time for every question, or it could come after a short question has ended.
+  const fits = ['button', 'off'].includes(hint) || (same && Number.isInteger(hint) && hint > 0 && hint < same);
+  return { seconds: same, hint: fits ? hint : 'half' };
+}
 
 /** Whether a question has a hint to give: its own, or wrong answers to take away. */
 export const canHint = (q) =>
@@ -117,10 +125,11 @@ export function interleave(main, extra) {
 }
 
 export class Game {
-  constructor(quiz, { teams = null, askAbout = true, onChange = () => {}, onReaction = () => {}, now = Date.now, rand = randomInt } = {}) {
+  constructor(quiz, { teams = null, askAbout = true, timing, onChange = () => {}, onReaction = () => {}, now = Date.now, rand = randomInt } = {}) {
     Object.assign(this, { quiz, onChange, onReaction, now, rand });
     // Null when everyone plays for themselves.
     this.teams = teams && cleanTeams(teams).map((t, id) => ({ id, ...t, score: 0, gain: 0, rank: 0, prevRank: 0 }));
+    this.timing = cleanTiming(timing);
     this.id = randomUUID();
     // What players can be asked about themselves: the quiz's own questions first, then the built-in ones.
     const own = askAbout ? quiz.prompts : [];
@@ -138,10 +147,10 @@ export class Game {
   // ---- surviving a reload ----
 
   snapshot() {
-    const { id, pool, started, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed } = this;
+    const { id, timing, pool, started, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed } = this;
     // Once the game starts `questions` holds everything, and pictures are too large to save twice.
     const quiz = phase === 'lobby' ? this.quiz : { ...this.quiz, questions: [] };
-    return { id, pool, started, quiz, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed, hinted: [...this.hinted], players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
+    return { id, timing, pool, started, quiz, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed, hinted: [...this.hinted], players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
   }
 
   static restore({ players, photos, answers, gains, hinted = [], ...rest }, options) {
@@ -259,7 +268,8 @@ export class Game {
     const extra = peopleQuestions([...this.players.values()], this.quiz.peopleRounds || PEOPLE_ROUNDS, this.rand);
     const questions = interleave(this.quiz.questions, extra);
     if (!questions.length) return;
-    this.questions = questions;
+    const { seconds } = this.timing;
+    this.questions = seconds ? questions.map((q) => ({ ...q, seconds })) : questions;
     this.started = this.now();
     this.nextQuestion();
   }
@@ -304,13 +314,29 @@ export class Game {
     this.removed = []; // wrong answers the hint takes away, the same ones for everyone
   }
 
+  /** Whether this question's hint can still open, or already has. */
+  get hasHint() {
+    return this.phase === 'question' && this.timing.hint !== 'off' && canHint(this.question);
+  }
+
+  /** Seconds until the hint opens, counted from the start of the question. Null when the host opens it. */
+  get hintAfter() {
+    const { hint } = this.timing;
+    return hint === 'button' ? null : hint === 'half' ? this.question.seconds / 2 : hint;
+  }
+
   waitForHints() {
-    if (this.hintsOpen || !canHint(this.question)) return;
-    this.hintTimer = setTimeout(() => this.openHints(), Math.max(0, this.opened + hintMs(this.question) - this.now()));
+    if (this.hintsOpen || !this.hasHint || this.hintAfter === null) return;
+    this.hintTimer = setTimeout(() => this.openHints(), Math.max(0, this.opened + this.hintAfter * 1000 - this.now()));
+  }
+
+  /** The host's hint button. */
+  giveHint(step) {
+    if (step === this.step && this.timing.hint === 'button') this.openHints();
   }
 
   openHints() {
-    if (this.phase !== 'question' || this.hintsOpen || !canHint(this.question)) return;
+    if (this.hintsOpen || !this.hasHint) return;
     clearTimeout(this.hintTimer);
     this.hintsOpen = true;
     if (!this.question.hint) {
@@ -329,9 +355,9 @@ export class Game {
 
   /** What a phone shows about the hint. The hint itself goes only to a player who took it. */
   hintFor(p) {
-    if (this.phase !== 'question' || p.id === this.question.subject || !canHint(this.question)) return undefined;
+    if (!this.hasHint || p.id === this.question.subject) return undefined;
     if (this.hinted.has(p.id)) return { state: 'taken', text: this.question.hint, removed: this.removed };
-    return { state: this.hintsOpen ? 'open' : 'waiting' };
+    return this.hintsOpen ? { state: 'open' } : { state: 'waiting', after: this.hintAfter };
   }
 
   answer(player, choice, step) {
@@ -563,6 +589,7 @@ export class Game {
       teams: this.teams && (this.phase === 'lobby' ? this.teams : this.rankedTeams()).map((t) => ({
         ...t, best: this.members(t).slice(0, 3).map(({ name, avatar }) => ({ name, avatar })),
       })),
+      hintButton: this.hasHint && this.timing.hint === 'button' && !this.hintsOpen,
       answered: this.answers.size,
       guessers: this.guessers().filter((p) => p.connected || this.answers.has(p.id)).length,
       last: this.index >= this.questions.length - 1,

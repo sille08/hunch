@@ -1,5 +1,5 @@
 import { SCRIPT, answersLink, cleanScriptUrl, loadScript, saveScript, sendAnswers, sendTest } from './email.js';
-import { MAX_TEAMS, blurAt, cleanTeams } from './game.js';
+import { MAX_TEAMS, blurAt, cleanTeams, cleanTiming } from './game.js';
 import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
 import { shrinkPicture } from './photo.js';
 import { MAX_PROMPTS, PEOPLE_ROUNDS, usualSeconds } from './quiz.js';
@@ -78,13 +78,16 @@ async function library(note = '', good = '') {
 
 const TEAM_COLORS = ['Red', 'Blue', 'Yellow', 'Green', 'Purple', 'Orange']; // .t0 to .t5 in the styles
 const PLAYERS_KEY = 'hunch-players';
+const USUAL_TIMING = { seconds: 30, hint: 'half' };
+const TIMES = [10, 15, 20, 30, 45, 60, 90, 120];
+const HINT_TIMES = [5, 10, 15, 20, 30, 45, 60, 90];
 
 function lastPlayers() {
   try {
-    const { byTeam, teams, askAbout } = JSON.parse(localStorage.getItem(PLAYERS_KEY));
-    return { byTeam: !!byTeam, askAbout: askAbout !== false, teams: cleanTeams(teams).map(({ name, color }) => ({ name, color: TEAM_COLORS[color] ? color : 0 })) };
+    const { byTeam, teams, askAbout, timing } = JSON.parse(localStorage.getItem(PLAYERS_KEY));
+    return { byTeam: !!byTeam, askAbout: askAbout !== false, timing: cleanTiming(timing ?? USUAL_TIMING), teams: cleanTeams(teams).map(({ name, color }) => ({ name, color: TEAM_COLORS[color] ? color : 0 })) };
   } catch {
-    return { byTeam: false, askAbout: true, teams: [0, 1].map((color) => ({ name: `${TEAM_COLORS[color]} team`, color })) };
+    return { byTeam: false, askAbout: true, timing: { ...USUAL_TIMING }, teams: [0, 1].map((color) => ({ name: `${TEAM_COLORS[color]} team`, color })) };
   }
 }
 
@@ -116,6 +119,25 @@ function whoPlays(quiz) {
     h('input', { type: 'radio', name: 'mode', checked: choice.byTeam === byTeam, onchange: () => ((choice.byTeam = byTeam), (problem.textContent = ''), draw()) }),
     h('span', {}, h('strong', {}, label), detail));
 
+  // The host picks one time for the whole game, and when the hint opens in it.
+  const pick = (id, label, change) => {
+    const select = h('select', { id, onchange: (e) => change(e.target.value) });
+    return [select, h('label', { class: 'field' }, h('span', {}, label), select)];
+  };
+  const fill = (select, options, value) => select.replaceChildren(...options.map(([v, text]) => h('option', { value: v, selected: v === value }, text)));
+  const [time, timeField] = pick('time', 'Time to answer', (v) => setTiming({ ...choice.timing, seconds: Number(v) || null }));
+  const [hint, hintField] = pick('hint-time', 'Hint opens', (v) => setTiming({ ...choice.timing, hint: Number(v) || v }));
+  function setTiming(timing) {
+    const { seconds } = (choice.timing = cleanTiming(timing));
+    fill(time, [...TIMES.map((s) => [s, `${s} seconds for every question`]), ['own', 'Each question’s own time']], seconds ?? 'own');
+    fill(hint, [
+      ['half', seconds ? `Halfway, after ${Math.ceil(seconds / 2)} seconds` : 'Halfway through each question'],
+      ...HINT_TIMES.filter((s) => s < seconds && s !== seconds / 2).map((s) => [s, `After ${s} seconds`]),
+      ['button', 'When I press a button'], ['off', 'Never, no hints'],
+    ], choice.timing.hint);
+  }
+  setTiming(choice.timing);
+
   draw();
   show('library', h('form', {
     class: 'questions',
@@ -129,7 +151,7 @@ function whoPlays(quiz) {
       }
       localStorage.setItem(PLAYERS_KEY, JSON.stringify(choice));
       e.submitter.disabled = true;
-      live({ quiz, teams: choice.byTeam ? choice.teams : null, askAbout: choice.askAbout });
+      live({ quiz, teams: choice.byTeam ? choice.teams : null, askAbout: choice.askAbout, timing: choice.timing });
     },
   },
     h('header', {}, h('h1', {}, 'Who is playing?'), h('button', { type: 'button', class: 'quiet', onclick: () => library() }, 'Back')),
@@ -137,6 +159,7 @@ function whoPlays(quiz) {
     h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Who is playing?' },
       mode(false, 'Individuals', 'Everyone plays for themselves.'), mode(true, 'Teams', 'Shifts or departments compete.')),
     teams,
+    h('fieldset', { class: 'timing' }, h('legend', {}, 'Timing'), timeField, hintField),
     h('label', { class: 'mode' },
       h('input', { type: 'checkbox', id: 'ask-about', checked: choice.askAbout, onchange: (e) => (choice.askAbout = e.target.checked) }),
       h('span', {}, h('strong', {}, 'Ask players about themselves'), 'Each player gets a different question when they join. The game mixes “who said this?” questions from the answers.')),
@@ -496,7 +519,7 @@ const VIEWS = {
     const end = (closesAt = performance.now() + state.remaining);
     show('stage asking', heading(q),
       h('div', { class: 'middle' }, clock, q.about ? avatar(q.about.avatar, 'huge') : q.format === 'who' ? h('div', { class: 'mystery' }, avatar({ color: 0, body: 0 }, 'huge'), h('b', {}, '?')) : picture(q) ?? h('div'), h('div', { class: 'tally' }, h('b', { id: 'tally' }), h('span', {}, 'answered'))),
-      options(q), bar(next('Show the answer')));
+      options(q), bar(state.hintButton && h('button', { type: 'button', id: 'give-hint', onclick: (e) => (e.currentTarget.remove(), net.send({ type: 'hint', step: state.step })) }, 'Open the hint'), next('Show the answer')));
     music('think');
     const photo = app.querySelector('.picture');
     let last;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, blurAt, interleave, peopleQuestions } from '../docs/game.js';
+import { Game, blurAt, cleanTiming, interleave, peopleQuestions } from '../docs/game.js';
 import { PROMPTS } from '../docs/prompts.js';
 import { cleanQuiz } from '../docs/quiz.js';
 
@@ -243,10 +243,10 @@ test('a hint opens halfway through, reaches only the player who takes it, and ha
   g.next('lobby:-1');
   g.openQuestion();
   g.hint(a, g.step);
-  assert.deepEqual(g.playerView(a).me.hint, { state: 'waiting' }, 'too early');
+  assert.deepEqual(g.playerView(a).me.hint, { state: 'waiting', after: 20 }, 'too early');
   clock.t += 19_999;
   t.mock.timers.tick(19_999);
-  assert.deepEqual(g.playerView(a).me.hint, { state: 'waiting' }, 'still too early');
+  assert.deepEqual(g.playerView(a).me.hint, { state: 'waiting', after: 20 }, 'still too early');
   clock.t += 1;
   t.mock.timers.tick(1);
   assert.deepEqual(g.playerView(a).me.hint, { state: 'open' });
@@ -335,4 +335,45 @@ test('the host’s report names who said what, and no screen carries it', (t) =>
   assert.equal(JSON.stringify(back.report()), JSON.stringify(g.report()));
   assert.deepEqual(g.report().players.map((p) => [p.name, p.question, p.answer]), [['Ana', 'First job?', 'zookeeper'], ['Ben', 'First job?', ''], ['Cat', undefined, undefined]]);
   for (const view of [g.hostView(), g.playerView(players[1])]) assert.ok(!JSON.stringify(view).includes('zookeeper'));
+});
+
+test('the host sets one time for every question, and when the hint opens', (t) => {
+  const start = (timing, q = {}) => {
+    const clock = { t: 1000 };
+    const g = new Game(hintQuiz(q), { timing, now: () => clock.t });
+    t.after(() => g.destroy());
+    const a = g.join({ name: 'Ana', about: { id: 0, answer: 'Baker' } });
+    g.join({ name: 'Ben' });
+    g.next(g.step);
+    g.openQuestion();
+    return { g, a, clock };
+  };
+  const timed = start({ seconds: 20, hint: 5 });
+  assert.ok(timed.g.questions.length > 1 && timed.g.questions.every((q) => q.seconds === 20), 'questions about players too');
+  assert.deepEqual(timed.g.playerView(timed.a).me.hint, { state: 'waiting', after: 5 });
+  assert.equal(timed.g.hostView().hintButton, false);
+
+  const button = start({ seconds: null, hint: 'button' });
+  assert.equal(button.g.question.seconds, 40, 'its own time');
+  assert.deepEqual(button.g.playerView(button.a).me.hint, { state: 'waiting', after: null });
+  assert.ok(button.g.hostView().hintButton);
+  const back = Game.restore(JSON.parse(JSON.stringify(button.g.snapshot())), { now: () => button.clock.t });
+  t.after(() => back.destroy());
+  assert.ok(back.hostView().hintButton, 'a reload keeps the choice');
+  button.g.giveHint('question:9');
+  assert.ok(!button.g.hintsOpen);
+  button.g.giveHint(button.g.step);
+  assert.deepEqual(button.g.playerView(button.a).me.hint, { state: 'open' });
+  assert.equal(button.g.hostView().hintButton, false);
+
+  const off = start({ seconds: 30, hint: 'off' });
+  off.g.openHints();
+  assert.equal(off.g.playerView(off.a).me.hint, undefined);
+});
+
+test('timing that makes no sense falls back to something that does', () => {
+  assert.deepEqual(cleanTiming(), { seconds: null, hint: 'half' });
+  assert.deepEqual(cleanTiming({ seconds: 10, hint: 10 }), { seconds: 10, hint: 'half' }, 'a hint cannot open after the time is up');
+  assert.deepEqual(cleanTiming({ seconds: 2, hint: 5 }), { seconds: null, hint: 'half' });
+  assert.deepEqual(cleanTiming({ seconds: 30, hint: 20 }), { seconds: 30, hint: 20 });
 });
