@@ -416,6 +416,7 @@ test('timing that makes no sense falls back to something that does', () => {
   assert.deepEqual(cleanTiming({ seconds: 10, hint: 10 }), { seconds: 10, hint: 'half', ready: null, auto: null }, 'a hint cannot open after the time is up');
   assert.deepEqual(cleanTiming({ seconds: 2, hint: 5, ready: 5, auto: 1 }), { seconds: null, hint: 'half', ready: null, auto: null });
   assert.deepEqual(cleanTiming({ seconds: 30, hint: 20, ready: 300, auto: 8 }), { seconds: 30, hint: 20, ready: 300, auto: 8 });
+  assert.equal(cleanTiming({ auto: 3 }).auto, 3);
 });
 
 test('the host starts a clock for getting ready, and the game begins when it runs out', (t) => {
