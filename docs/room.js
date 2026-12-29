@@ -8,6 +8,7 @@ import qrcode from './vendor/qrcode.mjs';
 
 const SAVE = 'hunch-room';
 const AWAY_MS = 14_000;
+const BUSY_MS = 45_000; // Longer for the join page, because choosing a photo can pause it.
 
 export const savedRoom = () => {
   try {
@@ -32,6 +33,7 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
   let closed = false;
   const links = new Map(); // player id -> connection
   const joining = new Set(); // connections still on the join page
+  let waiting = 0; // how many of them the host last heard about
   let told = ''; // the clock they last heard about
   const sent = new WeakMap(); // connection -> last screen sent, to skip repeats
   const pictured = new WeakMap(); // connection -> ids of photos it already has
@@ -47,6 +49,9 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
     update();
   }
 
+  /** Phones on the join page that have not joined yet. One that went quiet stops counting. */
+  const busyPhones = () => [...joining].filter((conn) => Date.now() - conn.heard < BUSY_MS).length;
+
   function update() {
     if (!ready || closed) return;
     try {
@@ -60,7 +65,8 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
       onMessage({ type: 'photo', id, data });
     }
     if (game.phase === 'end') onMessage({ type: 'report', report: game.report() });
-    onMessage(game.hostView());
+    waiting = busyPhones();
+    onMessage({ ...game.hostView(), waiting });
     const clock = `${game.phase === 'lobby'}:${game.startsAt}`;
     if (clock !== told) for (const conn of joining) conn.open && conn.send({ type: 'clock', ...game.clock() });
     told = clock;
@@ -108,7 +114,7 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
   function detach(conn) {
     const { player } = conn;
     conn.player = null;
-    joining.delete(conn);
+    if (joining.delete(conn)) update();
     if (!closed && player && links.get(player.id) === conn) {
       links.delete(player.id);
       game.setConnected(player, false);
@@ -122,12 +128,14 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
       conn.send(theme());
       joining.add(conn);
       conn.send({ type: 'room', code, title: game.quiz.title, clock: game.clock(), ask: game.deal(), teams: game.teams?.map(({ name, color }) => ({ name, color })) });
+      update();
     },
     // Someone still on the join page whose connection came back.
     busy(conn) {
       joining.add(conn);
       conn.send(theme());
       conn.send({ type: 'clock', ...game.clock() });
+      update();
     },
     join: (conn, m) => conn.player || attach(conn, game.join(m)),
     rejoin(conn, m) {
@@ -159,6 +167,7 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
       detach(conn);
       conn.close();
     }
+    if (busyPhones() !== waiting) update();
   }, 3000);
 
   // ---- the introduction service ----
