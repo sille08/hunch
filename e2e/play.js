@@ -47,8 +47,13 @@ try {
   writeFileSync('shots/picture.png', Buffer.from(drawn, 'base64')); await (await host.$('fieldset input[type=file]')).uploadFile('shots/picture.png');
   await until(host, () => document.querySelector('.thumb'));
   const boxes = await host.$$eval('.tick input', (b) => b.length === 4 && b.every((x) => x.offsetWidth > 15));
-  await shot(host, 'editor'); await click(host, 'Save quiz');
+  await click(host, 'Add a true or false'); await host.type('fieldset:nth-of-type(2) textarea', 'The sun is a star.');
+  check(await host.$$eval('fieldset:nth-of-type(2) .option', (o) => o.map((x) => x.querySelector('strong').textContent).join()) === 'True,False', 'a true or false question comes with its answers');
+  await click(host, 'Save quiz'); await until(host, () => /Question 2 needs a correct answer/.test(document.querySelector('.savebar .problem').textContent)); check(true, 'a true or false question asks which is right');
+  await host.click('fieldset:nth-of-type(2) .option:nth-child(2) .tick input'); await host.click('fieldset:nth-of-type(2) .option:nth-child(1) .tick input'); await shot(host, 'editor-truefalse');
+  await host.evaluate(() => scrollTo(0, 0)); await shot(host, 'editor'); await click(host, 'Save quiz');
   await until(host, () => document.querySelectorAll('.quizzes li').length === 2);
+  check(await host.evaluate(() => Object.values(JSON.parse(localStorage.getItem('hunch-quizzes'))).some((q) => q.questions[1]?.type === 'truefalse' && q.questions[1].options.map((o) => o.correct).join() === 'true,false')), 'the picked side is saved');
   check(await host.evaluate(() => document.body.innerText.includes('Test <b>quiz</b>')), 'editor saves, title stays text');
   check(await host.evaluate(() => Object.values(JSON.parse(localStorage.getItem('hunch-quizzes'))).some((q) => q.questions[0].picture?.startsWith('data:image/jpeg'))), 'picture is saved with the question');
   await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.innerText.includes('Test')).querySelectorAll('.quiet')[1].click());
@@ -155,7 +160,7 @@ try {
   await click(host, 'Start now'); await host.waitForFunction(() => document.querySelector('.intro, .asking'), { timeout: 5000 }); check(true, 'the host starts before the clock runs out');
   } else if (part === 'auto') {
   const ask = (text) => ({ text, seconds: 60, options: [{ text: 'Yes', correct: true }, { text: 'No' }] });
-  writeFileSync('shots/auto.json', JSON.stringify({ title: 'Auto', questions: [{ ...ask('One?'), note: 'Everyone knows' }, ask('Two?')] })); await (await host.$('#import')).uploadFile('shots/auto.json'); await until(host, () => /“Auto” is ready/.test(document.body.innerText));
+  writeFileSync('shots/auto.json', JSON.stringify({ title: 'Auto', questions: [{ ...ask('One?'), note: 'Everyone knows' }, { type: 'truefalse', text: 'The Maldives has more land than sea.', seconds: 60, note: 'About 99% of it is sea.', options: [{ text: 'True' }, { text: 'False', correct: true }] }] })); await (await host.$('#import')).uploadFile('shots/auto.json'); await until(host, () => /“Auto” is ready/.test(document.body.innerText));
   await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.querySelector('h2').textContent === 'Auto').querySelector('.go').click()); await until(host, () => document.querySelector('.modes'));
   check(await host.$eval('#auto-next', (s) => s.value) === 'none', 'the host moves on by hand until they pick otherwise'); await host.select('#auto-next', '3'); check(await host.$eval('#auto-next', (s) => s.selectedOptions[0].textContent) === 'Automatically, after 3 seconds', 'three seconds is the shortest choice'); await shot(host, 'auto-three'); await host.select('#auto-next', '5'); await host.click('#ask-about'); await shot(host, 'auto-setup');
   await host.evaluate(() => document.querySelector('.timing').scrollIntoView()); await host.screenshot({ path: 'shots/auto-setup-timing.png' });
@@ -171,7 +176,9 @@ try {
   const over = await host.evaluate(() => { const list = document.querySelector('.board ol'); while (list.children.length < 6) list.append(list.children[0].cloneNode(true)); document.querySelector('.board header p').textContent = 'A long answer with words '.repeat(12); return document.documentElement.scrollHeight - innerHeight; });
   await host.screenshot({ path: 'shots/auto-full.png' }); check(over <= 0, `a full scoreboard with a long answer fits (${over})`); await new Promise((r) => setTimeout(r, 6000));
   check(await host.evaluate(() => !!document.querySelector('.board') && !document.querySelector('#pause').checkVisibility()), 'a paused screen stays'); await click(host, 'Next question');
-  await answer(); await until(host, () => document.querySelector('.board')); await label('^Show the winners in 4$'); await host.reload(); await label('^Show the winners in 5$'); await until(p, () => document.querySelector('#status').hidden);
+  await until(p, () => document.querySelector('.answering')); await shot(host, 'truefalse-question'); await shot(p, 'truefalse-phone');
+  check(await host.$eval('header p', (e) => e.textContent) === 'True or false? Question 2 of 2' && await p.$$eval('.answers button', (b) => b.map((x) => x.textContent).join()) === 'True,False', 'a true or false question plays');
+  await answer(); await shot(host, 'truefalse-reveal'); await until(p, () => /It was False/.test(document.body.innerText)); await until(host, () => document.querySelector('.board')); await label('^Show the winners in 4$'); await host.reload(); await label('^Show the winners in 5$'); await until(p, () => document.querySelector('#status').hidden);
   await until(host, () => document.querySelector('.board')); await label('^Show the winners in'); await until(host, () => document.querySelector('.podium')); check(true, 'after a host reload the game still moves on, up to the winners');
   await click(host, 'Back to quizzes'); await until(host, () => document.querySelector('.quizzes li')); await click(host, 'Play'); await until(host, () => document.querySelector('.modes')); check(await host.$eval('#auto-next', (s) => s.value) === '5', 'the choice is remembered');
   } else if (part === 'teams') {

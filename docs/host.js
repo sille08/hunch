@@ -2,7 +2,7 @@ import { SCRIPT, answersLink, cleanScriptUrl, loadScript, saveScript, sendAnswer
 import { MAX_TEAMS, blurAt, cleanTeams, cleanTiming } from './game.js';
 import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
 import { shrinkPicture } from './photo.js';
-import { MAX_PROMPTS, PEOPLE_ROUNDS, usualSeconds } from './quiz.js';
+import { MAX_PROMPTS, PEOPLE_ROUNDS, TRUE_FALSE, usualSeconds } from './quiz.js';
 import { openRoom, savedRoom } from './room.js';
 import { addPhoto, avatar, fmt, h, logo, minutes, mystery, realName, shape } from './shared.js';
 import { changeSound, hurryMusic, music, sound, soundLabel } from './sound.js';
@@ -268,9 +268,13 @@ function answersEmail() {
 
 // ---- editor ----
 
+const KINDS = { quiz: 'Question', truefalse: 'True or false', poll: 'Poll' };
+const ASK = { quiz: 'Ask something', truefalse: 'Write something that is true or false', poll: 'Ask for an opinion' };
+
 const blank = (type) => ({
   type, text: '', seconds: usualSeconds(type), note: '',
-  options: Array.from({ length: 4 }, (_, i) => ({ text: '', correct: type === 'quiz' && i === 0 })),
+  // A true or false question starts with neither picked, so a forgotten one is noticed when saving.
+  options: type === 'truefalse' ? TRUE_FALSE.map((text) => ({ text, correct: false })) : Array.from({ length: 4 }, (_, i) => ({ text: '', correct: type === 'quiz' && i === 0 })),
 });
 
 function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
@@ -329,18 +333,21 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
 
   const drawQuestions = () =>
     list.replaceChildren(...quiz.questions.map((q, i) => {
-      while (q.options.length < 4) q.options.push({ text: '', correct: false });
+      const either = q.type === 'truefalse';
+      while (!either && q.options.length < 4) q.options.push({ text: '', correct: false });
       return h('fieldset', {},
-        h('legend', {}, `${i + 1}. ${q.type === 'poll' ? 'Poll' : 'Question'}`),
-        h('textarea', { rows: 2, maxlength: 160, dir: 'auto', 'aria-label': `Text of question ${i + 1}`, placeholder: q.type === 'poll' ? 'Ask for an opinion' : 'Ask something', oninput: (e) => (q.text = e.target.value) }, q.text),
+        h('legend', {}, `${i + 1}. ${KINDS[q.type]}`),
+        h('textarea', { rows: 2, maxlength: 160, dir: 'auto', 'aria-label': `Text of question ${i + 1}`, placeholder: ASK[q.type], oninput: (e) => (q.text = e.target.value) }, q.text),
         pictureRow(q, i),
         h('div', { class: 'options' }, q.options.map((o, k) => h('div', { class: `option a${k}` }, shape(k),
-          h('input', { value: o.text, maxlength: 80, dir: 'auto', 'aria-label': `Answer ${k + 1}`, placeholder: k < 2 ? `Answer ${k + 1}` : `Answer ${k + 1} (optional)`, oninput: (e) => (o.text = e.target.value) }),
-          q.type === 'quiz' && h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: o.correct, onchange: (e) => (o.correct = e.target.checked) }), 'Correct')))),
+          either ? h('strong', {}, o.text) : h('input', { value: o.text, maxlength: 80, dir: 'auto', 'aria-label': `Answer ${k + 1}`, placeholder: k < 2 ? `Answer ${k + 1}` : `Answer ${k + 1} (optional)`, oninput: (e) => (o.text = e.target.value) }),
+          q.type !== 'poll' && h('label', { class: 'tick' }, either
+            ? h('input', { type: 'radio', name: `correct-${i}`, checked: o.correct, onchange: () => q.options.forEach((other) => (other.correct = other === o)) })
+            : h('input', { type: 'checkbox', checked: o.correct, onchange: (e) => (o.correct = e.target.checked) }), 'Correct')))),
         h('div', { class: 'row meta' },
           field('Seconds', h('input', { type: 'number', min: 5, max: 120, value: q.seconds, oninput: (e) => (q.seconds = Number(e.target.value)) })),
-          q.type === 'quiz' && field('Hint, for half the points (optional)', h('input', { value: q.hint ?? '', maxlength: 120, dir: 'auto', placeholder: 'If empty, wrong answers are taken away', oninput: (e) => (q.hint = e.target.value) })),
-          q.type === 'quiz' && field('Fun fact shown after (optional)', h('input', { value: q.note ?? '', maxlength: 200, dir: 'auto', oninput: (e) => (q.note = e.target.value) }))),
+          q.type !== 'poll' && field('Hint, for half the points (optional)', h('input', { value: q.hint ?? '', maxlength: 120, dir: 'auto', placeholder: either ? 'If empty, there is no hint' : 'If empty, wrong answers are taken away', oninput: (e) => (q.hint = e.target.value) })),
+          q.type !== 'poll' && field('Fun fact shown after (optional)', h('input', { value: q.note ?? '', maxlength: 200, dir: 'auto', oninput: (e) => (q.note = e.target.value) }))),
         h('div', { class: 'row tools' },
           h('button', { type: 'button', class: 'quiet', disabled: i === 0, onclick: () => move(i, -1) }, 'Move up'),
           h('button', { type: 'button', class: 'quiet', disabled: i === quiz.questions.length - 1, onclick: () => move(i, 1) }, 'Move down'),
@@ -380,7 +387,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
         prompts,
         field('How many “who said this?” questions in a game', h('input', { type: 'number', min: 1, max: 20, value: quiz.peopleRounds || PEOPLE_ROUNDS, oninput: (e) => (quiz.peopleRounds = Number(e.target.value)) }))),
       h('h2', {}, 'Questions'), list,
-      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => add('quiz') }, 'Add a question'), h('button', { type: 'button', onclick: () => add('poll') }, 'Add a poll')),
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => add('quiz') }, 'Add a question'), h('button', { type: 'button', onclick: () => add('truefalse') }, 'Add a true or false'), h('button', { type: 'button', onclick: () => add('poll') }, 'Add a poll')),
       h('div', { class: 'savebar' }, problem,
         existing && h('button', {
           type: 'button', class: 'quiet',
@@ -513,7 +520,7 @@ const VIEWS = {
   intro() {
     const q = state.question;
     show('stage intro', h('div', { class: 'centre' },
-      h('p', {}, `Question ${state.number} of ${state.total}`),
+      h('p', {}, whichQuestion(q)),
       q.about && avatar(q.about.avatar, 'huge'),
       q.type === 'people' && h('p', { class: 'kicker' }, q.format === 'who' ? `Who said this? ${q.prompt}` : `What did ${q.about.name} say?`),
       h('h1', { dir: 'auto' }, q.text),
@@ -634,8 +641,10 @@ function results() {
 
 const picture = (q) => (q.picture ? h('img', { class: 'picture', src: q.picture, alt: 'Picture for this question' }) : null);
 
+const whichQuestion = (q) => `${q.type === 'truefalse' ? 'True or false? ' : ''}${q.type === 'poll' ? 'Poll' : 'Question'} ${state.number} of ${state.total}`;
+
 const heading = (q) =>
-  h('header', {}, h('p', { dir: 'auto' }, q.format === 'who' ? `Who said this? ${q.prompt}` : q.format === 'what' ? `What did ${q.about.name} say?` : `${q.type === 'poll' ? 'Poll' : 'Question'} ${state.number} of ${state.total}`), h('h1', { dir: 'auto' }, q.text));
+  h('header', {}, h('p', { dir: 'auto' }, q.format === 'who' ? `Who said this? ${q.prompt}` : q.format === 'what' ? `What did ${q.about.name} say?` : whichQuestion(q)), h('h1', { dir: 'auto' }, q.text));
 
 function options(q) {
   const most = Math.max(1, ...q.options.map((o) => o.count ?? 0));

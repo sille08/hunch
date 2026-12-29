@@ -16,6 +16,8 @@ Photos are cropped and shrunk on the phone, and go only to the host's browser an
 
 Any question can have a picture, for rounds such as "guess the person". It shows on the big screen, not on the phones, and is saved inside the quiz. The picture starts blurred, clears slowly and is fully clear only when the time runs out, so guessing early earns more speed points. In a poll it is clear from the start.
 
+A question can also be **True or false**: write a statement and mark which one is right. In a sheet, type True or false under Kind, leave the answers empty, and type True or False under Correct.
+
 Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**.
 
 ### Themes
