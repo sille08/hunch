@@ -26,6 +26,7 @@ h2 { font: 400 24px/1.15 var(--title); overflow-wrap: anywhere; }
 a { color: inherit; }
 .avatar { display: block; }
 .avatar svg, .shape svg { display: block; width: 100%; overflow: visible; }
+.avatar .person { overflow: hidden; }
 
 button, .button {
   font: 700 17px/1.2 Figtree, system-ui, sans-serif; color: var(--ink); background: var(--white); border: 0; border-radius: 12px;
@@ -77,6 +78,10 @@ textarea { resize: vertical; display: block; }
 .setup label small { display: block; font-size: 14px; font-weight: 500; }
 .maker { background: var(--accent); border-radius: 20px; display: grid; place-items: end center; height: 200px; overflow: hidden; position: relative; padding-top: 16px; }
 .maker .preview { width: 176px; }
+/* The person stays in view while the choices scroll. */
+.dress { display: grid; gap: 12px; }
+.maker:has(.full) { height: 256px; padding: 0; position: sticky; top: 8px; z-index: 1; }
+.maker:has(.full) .preview { width: 114px; }
 .maker .small { position: absolute; right: 10px; top: 10px; }
 .spread { justify-content: space-between; flex-wrap: nowrap; }
 .spread h1 { font-size: 36px; }
@@ -84,12 +89,22 @@ textarea { resize: vertical; display: block; }
 .photo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .photo small { flex: 1 0 100%; font-size: 14px; }
 .tabs { display: flex; gap: 4px; }
-.tabs button { flex: 1; padding: 10px 2px; font-size: 15px; background: none; color: var(--text); }
+.tabs button { flex: 1 1 auto; padding: 10px 2px; font-size: 15px; background: none; color: var(--text); }
 .tabs button[aria-pressed=true] { background: var(--text); color: var(--flip); }
+.kinds { background: var(--pale); color: var(--ink); border-radius: 12px; padding: 4px; }
+.kinds[hidden] { display: none; }
+.kinds button { flex: 1; color: var(--ink); }
+.kinds button[aria-pressed=true] { background: var(--white); color: var(--ink); box-shadow: 0 0 0 2px var(--ring); }
+.parts { display: grid; gap: 12px; }
+.tabs.many { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; }
+.tabs.many button { font-size: 14px; }
+.dyes { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+.dyes button { padding: 0; min-height: 0; aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--ink); }
+.dyes button[aria-pressed=true] { box-shadow: 0 0 0 2px var(--white), 0 0 0 5px var(--ring); }
 .teams { display: grid; gap: 12px; }
 .choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .choices button { padding: 8px 8px 0; background: var(--pale); overflow: hidden; display: grid; place-items: end center; }
-.choices .avatar { width: 58px; }
+.choices .avatar { width: 100%; max-width: 76px; }
 .choices button[aria-pressed=true] { background: var(--white); box-shadow: 0 0 0 3px var(--ring); }
 
 /* ---- phone: playing ---- */
@@ -97,6 +112,8 @@ textarea { resize: vertical; display: block; }
 .card-main { flex: 1; display: grid; align-content: center; justify-items: center; text-align: center; gap: 12px; }
 .card-main .avatar { width: min(52vw, 210px); }
 .card-main p { font-size: 19px; max-width: 24em; }
+.card-main .avatar.full { width: min(40vw, 18vh, 170px); }
+.finished .avatar.full { width: min(30vw, 120px); }
 .finished .card-main { align-content: start; }
 .finished .avatar { width: min(36vw, 140px); }
 .my-award { width: 100%; background: var(--white); color: var(--ink); border-radius: 16px; padding: 12px 16px; font-size: 17px; line-height: 1.35; }
@@ -265,6 +282,8 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 .place { flex: 1; display: grid; justify-items: center; }
 .place .avatar { width: min(74%, 22vh); margin-bottom: -4px; }
 .place .crew { background: none; padding: 0; height: auto; display: flex; justify-content: center; }
+/* People stand on the podium. */
+.place .avatar.full { width: min(56%, 11vh); margin-bottom: -3px; }
 .place .crew .avatar { width: 40%; margin-inline: -4%; }
 .place > div:last-child { width: 100%; color: var(--white); display: grid; align-content: start; gap: 6px; padding: 16px 8px; font-size: clamp(16px, 1.5vw, 26px); overflow-wrap: anywhere; }
 .place > div b { font: 400 2.6em/1 var(--title); }

@@ -1,5 +1,6 @@
-import { PARTS, cleanAvatar, cleanPhoto, randomAvatar } from './avatar.js';
+import { CREATURE_PARTS, cleanAvatar, cleanPhoto, randomAvatar } from './avatar.js';
 import { playerLink } from './link.js';
+import { PEOPLE_PARTS } from './people.js';
 import { shrinkPhoto } from './photo.js';
 import { addPhoto, avatar, fmt, h, ordinal, realName, shape } from './shared.js';
 import { applyTheme, closeThemes, followHost, themeButton } from './theme.js';
@@ -16,7 +17,7 @@ const read = (store, key) => {
 };
 const saved = read(localStorage, 'hunch-me') ?? {};
 // Before there were screen names, `name` was usually the real one, so it must not become a screen name by itself.
-const me = { name: saved.realName ? saved.name ?? '' : '', realName: saved.realName ?? saved.name ?? '', phrase: saved.phrase ?? '', avatar: saved.avatar ? cleanAvatar(saved.avatar) : randomAvatar(), photo: cleanPhoto(saved.photo), answer: '' };
+const me = { name: saved.realName ? saved.name ?? '' : '', realName: saved.realName ?? saved.name ?? '', phrase: saved.phrase ?? '', avatar: cleanAvatar({ ...randomAvatar(saved.avatar ? 0 : 1), ...saved.avatar }), photo: cleanPhoto(saved.photo), answer: '' };
 
 const linked = new URLSearchParams(location.search).get('code');
 let session = read(sessionStorage, 'hunch-game') ?? read(localStorage, 'hunch-game');
@@ -81,12 +82,12 @@ const show = (cls, ...nodes) => {
 // ---- before the game ----
 
 const CROWD = [
-  { color: 2, body: 1, eyes: 2, mouth: 1, hat: 2 },
-  { color: 1, body: 3, eyes: 0, mouth: 0, hat: 0 },
+  { human: 1, build: 0, skin: 4, hair: 3, face: 0, beard: 1, top: 1, cloth: 4 },
+  { human: 1, build: 1, skin: 2, face: 2, wear: 1, top: 12, cloth: 6 },
   { color: 0, body: 0, eyes: 1, mouth: 6, hat: 1 },
-  { color: 3, body: 4, eyes: 4, mouth: 5, hat: 0 },
-  { color: 5, body: 2, eyes: 6, mouth: 3, hat: 7 },
-  { color: 4, body: 5, eyes: 5, mouth: 4, hat: 4 },
+  { human: 1, build: 1, skin: 6, hair: 10, face: 3, top: 3, cloth: 2, ear: 1 },
+  { human: 1, build: 0, skin: 3, hair: 1, face: 1, beard: 4, top: 6, cloth: 1 },
+  { human: 1, build: 1, skin: 1, hair: 5, dye: 3, face: 1, wear: 5, top: 0, cloth: 3 },
 ];
 
 function codeEntry() {
@@ -116,10 +117,11 @@ function codeEntry() {
 }
 
 function character() {
-  let part = 'color';
+  let tab = '';
   const preview = h('div', { class: 'preview' });
   const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'What to change' });
-  const choices = h('div', { class: 'choices' });
+  const choices = h('div', { class: 'parts' });
+  const kinds = h('div', { class: 'tabs kinds', role: 'group', 'aria-label': 'What to be' });
   const photoRow = h('div', { class: 'photo' });
   const photoProblem = h('p', { class: 'problem', role: 'alert' });
   const file = h('input', {
@@ -138,28 +140,33 @@ function character() {
       draw();
     },
   });
-  const look = (change) => avatar({ ...me.avatar, ...change, photo: me.photo && 'mine' });
+  const look = (change, view) => avatar({ ...me.avatar, ...change, photo: me.photo && 'mine' }, '', view);
   const draw = () => {
     if (me.photo) addPhoto('mine', me.photo);
-    const parts = PARTS.filter((p) => !me.photo || ['color', 'hat'].includes(p.key));
-    if (!parts.some((p) => p.key === part)) part = 'color';
-    preview.replaceChildren(look());
+    const human = me.avatar.human && !me.photo;
+    const parts = human ? PEOPLE_PARTS : CREATURE_PARTS.filter((p) => !me.photo || ['color', 'hat'].includes(p.key));
+    const names = [...new Set(parts.map((p) => p.tab ?? p.label))];
+    if (!names.includes(tab)) tab = names[0];
+    kinds.hidden = Boolean(me.photo);
+    kinds.replaceChildren(...[[1, 'Person'], [0, 'Creature']].map(([kind, text]) =>
+      h('button', { type: 'button', 'aria-pressed': String(me.avatar.human === kind), onclick: () => ((me.avatar.human = kind), draw()) }, text)));
+    preview.replaceChildren(look({}, 'full'));
     photoRow.replaceChildren(
       h('button', { type: 'button', class: 'small', onclick: () => file.click() }, me.photo ? 'Change photo' : 'Use my photo'),
       me.photo ? h('button', { type: 'button', class: 'small quiet', onclick: () => ((me.photo = null), draw()) }, 'Remove photo') : '',
       h('small', {}, 'Everyone in the game will see your photo.'),
     );
+    tabs.classList.toggle('many', names.length > 6);
     tabs.replaceChildren(
-      ...parts.map((p) => h('button', { type: 'button', 'aria-pressed': String(p.key === part), onclick: () => ((part = p.key), draw()) }, p.label)),
+      ...names.map((name) => h('button', { type: 'button', 'aria-pressed': String(name === tab), onclick: () => ((tab = name), draw()) }, name)),
     );
-    const { count, label } = PARTS.find((p) => p.key === part);
-    choices.replaceChildren(
-      ...Array.from({ length: count }, (_, i) =>
+    choices.replaceChildren(...parts.filter((p) => (p.tab ?? p.label) === tab).map(({ key, label, count, names, swatches, view }) =>
+      h('div', { class: swatches ? 'dyes' : 'choices', role: 'group', 'aria-label': label }, Array.from({ length: count }, (_, i) =>
         h('button', {
-          type: 'button', 'aria-label': `${label} ${i + 1}`, 'aria-pressed': String(me.avatar[part] === i),
-          onclick: () => ((me.avatar[part] = i), draw()),
-        }, look({ [part]: i }))),
-    );
+          type: 'button', 'aria-label': names?.[i] ?? `${label} ${i + 1}`, 'aria-pressed': String(me.avatar[key] === i),
+          style: swatches && `background: ${swatches[i]}`,
+          onclick: () => ((me.avatar[key] = i), draw()),
+        }, swatches ? '' : look({ [key]: i }, view))))));
   };
   draw();
   show(
@@ -178,9 +185,10 @@ function character() {
       },
     },
       h('header', { class: 'row spread' }, h('h1', {}, 'Make yourself'), themeButton('player')),
-      h('div', { class: 'maker' }, preview, h('button', { type: 'button', class: 'small', onclick: () => ((me.avatar = randomAvatar()), draw()) }, 'Surprise me')),
-      photoRow, file, photoProblem,
-      tabs, choices,
+      h('div', { class: 'dress' },
+        h('div', { class: 'maker' }, preview, h('button', { type: 'button', class: 'small', onclick: () => ((me.avatar = randomAvatar(me.avatar.human)), draw()) }, 'Surprise me')),
+        photoRow, file, photoProblem,
+        kinds, tabs, choices),
       h('label', { for: 'real-name' }, 'Your real name', h('small', {}, 'Hidden until the final scoreboard. The host can also see it.')),
       h('input', { id: 'real-name', maxlength: 24, autocomplete: 'name', value: me.realName, dir: 'auto', oninput: (e) => (me.realName = e.target.value) }),
       h('label', { for: 'name' }, 'Screen name', h('small', {}, 'The only name others see during the game')),
@@ -226,7 +234,7 @@ const join = () => net.send({ type: 'join', name: me.name, realName: me.realName
 
 const card = (cls, title, detail, ...rest) =>
   show(`play ${cls}`,
-    h('div', { class: 'card-main' }, avatar(state.me.avatar), h('h1', { dir: 'auto' }, title), detail && h('p', { dir: 'auto' }, detail), ...rest));
+    h('div', { class: 'card-main' }, avatar(state.me.avatar, '', 'full'), h('h1', { dir: 'auto' }, title), detail && h('p', { dir: 'auto' }, detail), ...rest));
 
 /** The hint opens while the answers are on screen, so it is filled in without redrawing them under a thumb. */
 function drawHint() {

@@ -6,7 +6,7 @@ A live party quiz for work teams. The host shows a big screen, everyone plays on
 
 1. Open the site, choose **Host a game**, and press **Play** on a quiz. Choose **Individuals** or **Teams**.
 2. Put that window on the big screen and keep the tab open. It runs the game, so closing it ends the game. Reloading is fine.
-3. Players scan the QR code, make a character or use their own photo, and answer a question about themselves.
+3. Players scan the QR code, make a person or a creature, or use their own photo, and answer a question about themselves.
 
 Players do not need to be on the same network. Phones connect directly to the host's browser over WebRTC. The free public [PeerJS](https://peerjs.com) service introduces them, but the game itself does not pass through it.
 

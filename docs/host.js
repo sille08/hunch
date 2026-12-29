@@ -568,7 +568,7 @@ const VIEWS = {
     show('stage end',
       h('h1', {}, podium[0] ? `${winners.join(' and ')} win${winners.length > 1 ? '' : 's'}!` : 'That’s all'),
       h('section', { class: 'podium' }, podium.map((p, i) => h('div', { class: `place p${i + 1}` },
-        i === 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : '', teams ? h('div', { class: 'crew' }, p.best.map((m) => avatar(m.avatar))) : avatar(p.avatar), h('div', { class: teams && `t${p.color}` }, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), realName(p) && h('em', { dir: 'auto' }, realName(p)), h('span', {}, fmt(p.score)))))),
+        i === 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : '', teams ? h('div', { class: 'crew' }, p.best.map((m) => avatar(m.avatar))) : avatar(p.avatar, '', 'full'), h('div', { class: teams && `t${p.color}` }, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), realName(p) && h('em', { dir: 'auto' }, realName(p)), h('span', {}, fmt(p.score)))))),
       bar(emailButton(), state.awards.length ? go('awards', 'Fun awards') : go('results', 'Full results')));
     if (celebrated) return;
     celebrated = true;

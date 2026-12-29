@@ -1,4 +1,6 @@
-// Characters are five small numbers, drawn as SVG. The server uses cleanAvatar, so nothing else can get into the markup.
+// Players are a few small numbers, drawn as SVG: a person (people.js) or a creature. The game uses cleanAvatar, so nothing
+// else can get into the markup.
+import { PEOPLE_PARTS, personSVG, randomPerson } from './people.js';
 
 const INK = '#3b0a24';
 
@@ -48,13 +50,16 @@ const HATS = [
   `<path d="M50 24 26 12v22ZM50 24l24-12v22Z" fill="#ff5fa0" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="50" cy="23" r="6" fill="#ff5fa0" stroke="${INK}" stroke-width="2.5"/>`,
 ];
 
-export const PARTS = [
+export const CREATURE_PARTS = [
   { key: 'color', label: 'Colour', count: COLORS.length },
   { key: 'body', label: 'Shape', count: BODIES.length },
   { key: 'eyes', label: 'Eyes', count: EYES.length },
   { key: 'mouth', label: 'Mouth', count: MOUTHS.length },
   { key: 'hat', label: 'Hat', count: HATS.length },
 ];
+
+// `human` says which of the two to draw. Avatars saved before there were people lack it, and stay creatures.
+const PARTS = [{ key: 'human', count: 2 }, ...CREATURE_PARTS, ...PEOPLE_PARTS];
 
 export function cleanAvatar(a) {
   return Object.fromEntries(
@@ -65,7 +70,8 @@ export function cleanAvatar(a) {
   );
 }
 
-export const randomAvatar = () => Object.fromEntries(PARTS.map(({ key, count }) => [key, Math.floor(Math.random() * count)]));
+/** A random person, or a random creature with `human` 0. The other one is random too, ready for a change of mind. */
+export const randomAvatar = (human = 1) => ({ ...Object.fromEntries(CREATURE_PARTS.map(({ key, count }) => [key, Math.floor(Math.random() * count)])), ...randomPerson(), human });
 
 // PeerJS refuses messages over about 16 KB, and a photo travels in one message with the player's answers.
 export const PHOTO_MAX = 11_500;
@@ -82,7 +88,9 @@ export function frameSVG(raw) {
   return `<svg viewBox="0 0 100 106" aria-hidden="true"><path d="${BODIES[0]}" fill="${COLORS[a.color]}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><clipPath id="${id}"><path d="${BODIES[0]}"/></clipPath><g transform="translate(50 106) scale(.86 .93) translate(-50 -106)"><image x="15" y="24" width="70" height="82" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/></g>${HATS[a.hat]}</svg>`;
 }
 
-export function avatarSVG(raw) {
+/** `view` matters only for a person: bust, full, face, top or legs. */
+export function avatarSVG(raw, view) {
   const a = cleanAvatar(raw);
+  if (a.human) return personSVG(a, view);
   return `<svg viewBox="0 0 100 106" aria-hidden="true"><path d="${BODIES[a.body]}" fill="${COLORS[a.color]}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>${EYES[a.eyes]}${MOUTHS[a.mouth]}${HATS[a.hat]}</svg>`;
 }

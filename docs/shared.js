@@ -22,9 +22,10 @@ export function addPhoto(id, data) {
   document.querySelectorAll('.avatar image').forEach((el) => el.dataset.photo === id && el.setAttribute('href', data));
 }
 
-export function avatar(a, cls = '') {
-  const span = h('span', { class: `avatar ${cls}` });
-  span.innerHTML = a.photo ? frameSVG(a) : avatarSVG(a); // Built only from validated numbers.
+/** `view` picks how much of a person to show. Creatures and photos have only one view. */
+export function avatar(a, cls = '', view = 'bust') {
+  const span = h('span', { class: `avatar ${cls} ${view === 'full' && a.human && !a.photo ? 'full' : ''}` });
+  span.innerHTML = a.photo ? frameSVG(a) : avatarSVG(a, view); // Built only from validated numbers.
   if (a.photo) {
     const image = span.querySelector('image');
     image.dataset.photo = a.photo;
