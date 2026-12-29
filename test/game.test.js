@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { avatarSVG, cleanAvatar, randomAvatar } from '../docs/avatar.js';
+import { avatarSVG, cleanAvatar, randomAvatar, savedAvatar } from '../docs/avatar.js';
 import { PEOPLE_PARTS, choicesFor, isWoman } from '../docs/people.js';
 import assert from 'node:assert/strict';
 import { Game, LAST_CALL_MS, blurAt, cleanTiming, interleave, peopleQuestions } from '../docs/game.js';
@@ -159,11 +159,14 @@ test('names are unique, and bad avatar data falls back to defaults', (t) => {
   assert.equal(g.join({ realName: 'Real Person', name: 'X', avatar: { color: '"><script>' } }).avatar.color, 0);
 });
 
-test('avatars saved before there were people stay the same creature, and a person cannot carry markup', () => {
-  const old = { color: 3, body: 4, eyes: 4, mouth: 5, hat: 2 };
-  const kept = cleanAvatar(old);
-  assert.equal(kept.human, 0);
-  for (const key of Object.keys(old)) assert.equal(kept[key], old[key]);
+test('a saved creature becomes a random person, a saved person stays, and a person cannot carry markup', () => {
+  for (const old of [{ color: 3, body: 4, eyes: 4, mouth: 5, hat: 2 }, { ...randomAvatar(), human: 0, color: 3, hat: 2 }]) {
+    const now = savedAvatar(old);
+    assert.deepEqual([now.human, now.color, now.hat], [1, 3, 2]);
+    assert.deepEqual(savedAvatar(now), now); // The next visit keeps this person.
+    assert.ok(new Set(Array.from({ length: 30 }, () => JSON.stringify(savedAvatar(old)))).size > 1);
+  }
+  assert.equal(savedAvatar(undefined).human, 1);
   const bad = avatarSVG({ human: 1, skin: '"><script>', hair: 99, top: -1, wear: 1.5, extra: null });
   assert.equal(bad, avatarSVG({ human: 1 }));
 });
@@ -187,7 +190,7 @@ test('a man and a woman each get their own choices, and can still reach every ot
       if (['top', 'bottom', 'shoes', 'hair', 'wear', 'item', 'neck', 'ear', 'glasses'].includes(part.key)) assert.ok(made.length, part.key);
     }
     for (let i = 0; i < 300; i++) {
-      const a = randomAvatar(1, woman);
+      const a = randomAvatar(woman);
       assert.equal(isWoman(a), woman);
       for (const part of PEOPLE_PARTS.filter((p) => p.names)) assert.ok(!choicesFor(part, woman).other.includes(a[part.key]), `${part.key} ${a[part.key]}`);
     }
