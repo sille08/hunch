@@ -74,6 +74,9 @@ textarea { resize: vertical; display: block; }
 
 .setup { max-width: 480px; margin: auto; padding: 24px 20px 40px; }
 .setup form { display: grid; gap: 12px; }
+/* Always in view while a player is getting ready. */
+.countdown { background: var(--text); color: var(--flip); border-radius: 999px; padding: 10px 18px; font-weight: 700; text-align: center; text-wrap: balance; font-variant-numeric: tabular-nums; }
+.setup .countdown { position: sticky; bottom: 12px; z-index: 2; margin-top: 16px; border-radius: 14px; }
 .setup label { font-weight: 700; margin-top: 6px; }
 .setup label small { display: block; font-size: 14px; font-weight: 500; }
 .maker { background: var(--accent); border-radius: 20px; display: grid; place-items: end center; height: 200px; overflow: hidden; position: relative; padding-top: 16px; }
@@ -167,6 +170,7 @@ body:has(.right, .wrong, .secret) #backdrop::after { opacity: .72; }
 .mode strong { display: block; font: 400 24px/1.15 var(--title); }
 select { min-height: 50px; cursor: pointer; }
 .timing { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.timing p { grid-column: 1 / -1; }
 .timing legend { grid-column: 1 / -1; font-size: 24px; }
 .team-setup { background: var(--pale); }
 .team-setup .small { justify-self: start; }
@@ -197,7 +201,9 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 /* The code sits in the middle, with the players on both sides of it. */
 .lobby { grid-template: auto 1fr auto / minmax(0, 1fr) minmax(280px, 30vw) minmax(0, 1fr); }
 .lobby h1, .lobby .bar { grid-column: 1 / -1; }
-.lobby h1 { text-align: center; }
+.lobby h1 { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 24px; text-align: center; }
+#ready { font-size: .62em; line-height: 1; background: var(--text); color: var(--flip); border-radius: 999px; padding: .45em .8em; font-variant-numeric: tabular-nums; }
+#ready.hurry { background: var(--red); color: var(--white); }
 .ticket { background: var(--accent); color: var(--accent-text); border-radius: 28px; padding: 24px; display: grid; justify-items: center; align-content: center; gap: 12px; text-align: center; font-size: clamp(17px, 1.5vw, 24px); }
 .ticket strong { display: block; font-size: 1.15em; overflow-wrap: anywhere; }
 .bigcode { font: 400 clamp(52px, 6.4vw, 118px)/1 var(--title); }

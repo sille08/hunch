@@ -1,5 +1,6 @@
 // Drives the site in real Chrome. `editor` checks quiz editing; `game` plays a whole game with one host and three phones, 
-// `teams` a short one between teams, and `theme` changes colors and background photos. Start all four with: npm run test:e2e
+// `teams` a short one between teams, `theme` changes colors and background photos, and `ready` lets the time to get ready
+// run out. Start all five with: npm run test:e2e
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -8,7 +9,7 @@ import { readSheet, writeSheet } from '../docs/sheet.js';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const part = process.argv[2];
-const PORT = 3456 + ['editor', 'game', 'teams', 'theme'].indexOf(part);
+const PORT = 3456 + ['editor', 'game', 'teams', 'theme', 'ready'].indexOf(part);
 const live = process.argv[3];
 const base = live ?? 'http://localhost:' + PORT + '/';
 mkdirSync('shots', { recursive: true });
@@ -121,6 +122,28 @@ try {
   await click(host, 'Theme'); await press(host, 'Remove photo'); await press(host, 'Night'); await press(host, 'Done'); await shot(host, 'theme-night-library'); check(await host.$eval('#backdrop', (e) => e.hidden), 'the photo can be removed');
   await playIt(); await until(host, () => document.querySelector('.modes')); await shot(host, 'theme-night-setup');
   check(await host.evaluate(() => localStorage.getItem('hunch-quizzes')) === quizzes, 'saved quizzes are untouched');
+  } else if (part === 'ready') {
+  const ask = (text) => ({ text, seconds: 60, options: [{ text: 'Yes', correct: true }, { text: 'No' }] });
+  writeFileSync('shots/ready.json', JSON.stringify({ title: 'Ready', questions: [ask('One?')] })); await (await host.$('#import')).uploadFile('shots/ready.json'); await until(host, () => /“Ready” is ready/.test(document.body.innerText));
+  const setup = async () => { await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.querySelector('h2').textContent === 'Ready').querySelector('.go').click()); await until(host, () => document.querySelector('.modes')); };
+  const shows = (p, sel, re) => until(p, (s, r) => new RegExp(r).test(document.querySelector(s)?.checkVisibility() ? document.querySelector(s).textContent : ''), sel, re);
+  await setup(); check(await host.$eval('#ready-time', (s) => s.value) === 'none', 'there is no limit until the host picks one');
+  await host.select('#ready-time', '5'); await shot(host, 'ready-setup'); await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode')); await shows(host, '#ready', '^5:00 to get ready$');
+  await click(host, 'Start the clock'); await shows(host, '#ready', '^Starts in 4:5'); await click(host, 'Add a minute'); await shows(host, '#ready', '^Starts in 5:5'); check(true, 'the host starts the clock and adds a minute'); await click(host, 'End game'); await until(host, () => document.querySelector('.quizzes li'));
+  // The shortest time the game allows, to keep this quick.
+  await host.evaluate(() => { const kept = JSON.parse(localStorage.getItem('hunch-players')); kept.timing.ready = 30; localStorage.setItem('hunch-players', JSON.stringify(kept)); });
+  await setup(); await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode')); const code = await host.$eval('.bigcode', (e) => e.textContent);
+  const phones = []; for (const name of ['Layla', 'Omar', 'Noor']) { const p = await page(name, 375, 667, true); await p.goto(`${base}?code=${code}`); await until(p, () => document.querySelector('#name')); if (name !== 'Noor') { await p.type('#real-name', `${name} Hassan`); await p.type('#name', name); } phones.push(p); }
+  const [a, b, c] = phones;
+  await click(a, 'Next'); await until(a, () => document.querySelector('#about')); await click(a, 'I’m in'); await until(a, () => document.querySelector('.card-main')); await click(b, 'Next'); await until(b, () => document.querySelector('#about')); await b.type('#about', 'Pilot');
+  await until(host, () => document.querySelectorAll('.badge').length === 1); check(await a.$eval('.countdown', (e) => e.hidden), 'phones show no time before the clock starts'); await shot(host, 'ready-lobby-before');
+  await click(host, 'Start the clock'); await shows(a, '.countdown', 'The game starts in 0:'); await shows(b, '.countdown', 'left, then you join'); await shows(c, '.countdown', 'left, then you join');
+  await new Promise((r) => setTimeout(r, 600)); await shot(host, 'ready-lobby'); await shot(a, 'ready-phone-in'); await shot(b, 'ready-phone-about'); await shot(c, 'ready-phone-maker');
+  await host.reload(); await shows(host, '#ready', '^Starts in 0:'); check(true, 'a host reload keeps the clock');
+  await host.waitForFunction(() => document.querySelector('.intro, .asking'), { timeout: 40000 }); check(true, 'the game starts by itself');
+  await until(b, () => /Look up|about someone|about you|Yes/.test(document.body.innerText)); check(true, 'a player who was still typing is in');
+  await shows(c, '.countdown', 'The game has started'); await shot(c, 'ready-phone-late'); await c.type('#real-name', 'Noor Hassan'); await c.type('#name', 'Noor'); await click(c, 'Next'); await until(c, () => document.querySelector('#about')); await click(c, 'I’m in'); await until(c, () => document.querySelector('.play')); check(true, 'a player without a name can still join after the start');
+  check(await host.evaluate(() => JSON.parse(sessionStorage.getItem('hunch-room')).game.players.find((p) => p.name === 'Omar').about.answer) === 'Pilot', 'their answer is kept');
   } else if (part === 'teams') {
   const ask = (text) => ({ text, seconds: 60, options: [{ text: 'Yes', correct: true }, { text: 'No' }, { text: 'Maybe' }] });
   writeFileSync('shots/teams.json', JSON.stringify({ title: 'Teams', questions: [ask('One?'), ask('Two?')] }));

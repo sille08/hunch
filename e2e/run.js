@@ -6,7 +6,7 @@ const play = fileURLToPath(new URL('play.js', import.meta.url));
 const site = process.argv.slice(2, 3);
 
 const results = await Promise.all(
-  ['editor', 'game', 'teams', 'theme'].map((part) => new Promise((resolve) => {
+  ['editor', 'game', 'teams', 'theme', 'ready'].map((part) => new Promise((resolve) => {
     const child = spawn(process.execPath, [play, part, ...site]);
     let log = '';
     child.stdout.on('data', (d) => (log += d));

@@ -31,6 +31,8 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
   let ready = false;
   let closed = false;
   const links = new Map(); // player id -> connection
+  const joining = new Set(); // connections still on the join page
+  let told = ''; // the clock they last heard about
   const sent = new WeakMap(); // connection -> last screen sent, to skip repeats
   const pictured = new WeakMap(); // connection -> ids of photos it already has
   const onScreen = new Set(); // the same for this tab
@@ -59,6 +61,9 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
     }
     if (game.phase === 'end') onMessage({ type: 'report', report: game.report() });
     onMessage(game.hostView());
+    const clock = `${game.phase === 'lobby'}:${game.startsAt}`;
+    if (clock !== told) for (const conn of joining) conn.open && conn.send({ type: 'clock', ...game.clock() });
+    told = clock;
     for (const [id, conn] of links) {
       const p = game.players.get(id);
       if (p) sendView(conn, p);
@@ -88,6 +93,7 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
   function attach(conn, player) {
     const old = links.get(player.id);
     links.set(player.id, conn);
+    joining.delete(conn);
     conn.player = player;
     if (old && old !== conn) {
       old.player = null;
@@ -102,6 +108,7 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
   function detach(conn) {
     const { player } = conn;
     conn.player = null;
+    joining.delete(conn);
     if (!closed && player && links.get(player.id) === conn) {
       links.delete(player.id);
       game.setConnected(player, false);
@@ -113,7 +120,14 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
     look(conn) {
       if (game.phase === 'end') throw new Error('That game has finished.');
       conn.send(theme());
-      conn.send({ type: 'room', code, title: game.quiz.title, ask: game.deal(), teams: game.teams?.map(({ name, color }) => ({ name, color })) });
+      joining.add(conn);
+      conn.send({ type: 'room', code, title: game.quiz.title, clock: game.clock(), ask: game.deal(), teams: game.teams?.map(({ name, color }) => ({ name, color })) });
+    },
+    // Someone still on the join page whose connection came back.
+    busy(conn) {
+      joining.add(conn);
+      conn.send(theme());
+      conn.send({ type: 'clock', ...game.clock() });
     },
     join: (conn, m) => conn.player || attach(conn, game.join(m)),
     rejoin(conn, m) {
@@ -197,6 +211,8 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
   const fromHost = {
     next: (m) => game.next(m.step),
     hint: (m) => game.giveHint(m.step),
+    clock: (m) => game.startClock(m.step),
+    minute: (m) => game.addMinute(m.step),
     kick(m) {
       const conn = links.get(m.id);
       links.delete(m.id);

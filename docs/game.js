@@ -6,6 +6,7 @@ export const randomInt = (max) => Math.floor((crypto.getRandomValues(new Uint32A
 const randomUUID = () => crypto.randomUUID();
 
 export const INTRO_MS = 3500;
+export const LAST_CALL_MS = 2000; // Lets phones that ran out of time send what they have before the game starts.
 export const PEOPLE_SECONDS = 30;
 export const MAX_PLAYERS = 100;
 export const MAX_TEAMS = 6;
@@ -99,13 +100,14 @@ export function peopleQuestions(players, rounds, rand = randomInt) {
 
 /**
  * How the host times one game. `seconds` is the time for every question, or null for each question's own time. `hint` is when
- * the hint opens: 'half' way through, after a number of seconds, when the host presses a 'button', or 'off'.
+ * the hint opens: 'half' way through, after a number of seconds, when the host presses a 'button', or 'off'. `ready` is how
+ * many seconds players get to make their avatar and answer their question, or null when only the host starts the game.
  */
-export function cleanTiming({ seconds, hint } = {}) {
+export function cleanTiming({ seconds, hint, ready } = {}) {
   const same = Number.isInteger(seconds) && seconds >= 5 && seconds <= 120 ? seconds : null;
   // A number needs one time for every question, or it could come after a short question has ended.
   const fits = ['button', 'off'].includes(hint) || (same && Number.isInteger(hint) && hint > 0 && hint < same);
-  return { seconds: same, hint: fits ? hint : 'half' };
+  return { seconds: same, hint: fits ? hint : 'half', ready: Number.isInteger(ready) && ready >= 30 && ready <= 1800 ? ready : null };
 }
 
 /** Whether a question has a hint to give: its own, or wrong answers to take away. */
@@ -138,6 +140,7 @@ export class Game {
     this.players = new Map();
     this.photos = new Map(); // player id -> photo. An avatar only carries the id, because photos are large.
     this.phase = 'lobby';
+    this.startsAt = null; // when the time to get ready runs out, once the host has started that clock
     this.questions = [];
     this.index = -1;
     this.answers = new Map();
@@ -147,10 +150,10 @@ export class Game {
   // ---- surviving a reload ----
 
   snapshot() {
-    const { id, timing, pool, started, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed } = this;
+    const { id, timing, startsAt, pool, started, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed } = this;
     // Once the game starts `questions` holds everything, and pictures are too large to save twice.
     const quiz = phase === 'lobby' ? this.quiz : { ...this.quiz, questions: [] };
-    return { id, timing, pool, started, quiz, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed, hinted: [...this.hinted], players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
+    return { id, timing, startsAt, pool, started, quiz, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed, hinted: [...this.hinted], players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
   }
 
   static restore({ players, photos, answers, gains, hinted = [], ...rest }, options) {
@@ -161,6 +164,7 @@ export class Game {
     g.gains = new Map(gains);
     g.hinted = new Set(hinted);
     const left = Math.max(0, g.deadline - g.now());
+    if (g.phase === 'lobby' && g.startsAt) g.startAt(g.startsAt);
     if (g.phase === 'intro') g.timer = setTimeout(() => g.openQuestion(), left);
     if (g.phase === 'question') g.timer = setTimeout(() => g.closeQuestion(), left);
     if (g.phase === 'question') g.waitForHints();
@@ -258,6 +262,38 @@ export class Game {
     else if (this.phase === 'board') this.nextQuestion();
   }
 
+  /** Starts the clock for getting ready. The game begins by itself when it runs out. */
+  startClock(step) {
+    if (step !== this.step || this.phase !== 'lobby' || this.startsAt || !this.timing.ready) return;
+    this.startAt(this.now() + this.timing.ready * 1000);
+    this.changed();
+  }
+
+  addMinute(step) {
+    if (step !== this.step || this.phase !== 'lobby' || !this.startsAt || this.now() >= this.startsAt) return;
+    this.startAt(this.startsAt + 60_000);
+    this.changed();
+  }
+
+  startAt(time) {
+    clearTimeout(this.timer);
+    this.startsAt = time;
+    this.timer = setTimeout(() => this.timeUp(), Math.max(0, time - this.now()) + LAST_CALL_MS);
+  }
+
+  timeUp() {
+    if (this.phase !== 'lobby') return;
+    this.start();
+    if (this.phase !== 'lobby') return;
+    this.startsAt = null; // Nobody joined in time, so the host can start the clock again.
+    this.changed();
+  }
+
+  /** What phones still on the join page need to know: the time left, if a clock is running, and whether the game has begun. */
+  clock() {
+    return { left: this.startsAt && Math.max(0, this.startsAt - this.now()), begun: this.phase !== 'lobby' };
+  }
+
   start() {
     if (!this.players.size) return;
     const extra = peopleQuestions([...this.players.values()], this.quiz.peopleRounds || PEOPLE_ROUNDS, this.rand);
@@ -266,6 +302,7 @@ export class Game {
     const { seconds } = this.timing;
     this.questions = seconds ? questions.map((q) => ({ ...q, seconds })) : questions;
     this.started = this.now();
+    this.startsAt = null;
     this.nextQuestion();
   }
 
@@ -562,7 +599,8 @@ export class Game {
       title: this.quiz.title,
       number: this.index + 1,
       total: this.questions.length,
-      remaining: ['intro', 'question'].includes(this.phase) ? Math.max(0, this.deadline - this.now()) : 0,
+      startsAt: this.startsAt ?? undefined,
+      remaining: this.startsAt ? this.clock().left : ['intro', 'question'].includes(this.phase) ? Math.max(0, this.deadline - this.now()) : 0,
       question: this.publicQuestion(),
     };
   }
@@ -584,6 +622,7 @@ export class Game {
       teams: this.teams && (this.phase === 'lobby' ? this.teams : this.rankedTeams()).map((t) => ({
         ...t, best: this.members(t).slice(0, 3).map(({ name, avatar }) => ({ name, avatar })),
       })),
+      ready: this.phase === 'lobby' ? this.timing.ready : undefined,
       hintButton: this.hasHint && this.timing.hint === 'button' && !this.hintsOpen,
       answered: this.answers.size,
       guessers: this.guessers().filter((p) => p.connected || this.answers.has(p.id)).length,
