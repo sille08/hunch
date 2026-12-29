@@ -14,6 +14,9 @@ export function h(tag, props = {}, ...children) {
   return node;
 }
 
+/** The game's name as a picture. */
+export const logo = () => h('img', { src: 'logo.svg', alt: 'It’s Quiz Time', class: 'logo', width: 764, height: 650 });
+
 const photos = new Map(); // id -> data URL
 
 /** Photos arrive separately from the screens that use them, so this also fills any frame already waiting for one. */

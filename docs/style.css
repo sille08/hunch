@@ -5,7 +5,7 @@
   color-scheme: light;
   --ink: #3b0a24; --red: #d92f1c; --blue: #2b4fe0; --yellow: #ffc21a; --green: #0c7a57; --white: #fff;
   /* theme.js replaces these with the chosen theme. */
-  --page: #ffb3cf; --pale: #ffe3ee; --accent: #d92f1c; --accent-text: #fff; --logo: #d92f1c;
+  --page: #ffb3cf; --pale: #ffe3ee; --accent: #d92f1c; --accent-text: #fff;
   --text: var(--ink); --ring: var(--ink); --flip: #fff; --problem: #9c1408; --focus: var(--blue);
   --title: 'Bagel Fat One', 'Arial Rounded MT Bold', system-ui, sans-serif;
 }
@@ -21,7 +21,7 @@ body { margin: 0; background: var(--page); color: var(--text); font: 500 17px/1.
 #backdrop::after { content: ''; position: absolute; inset: 0; background: var(--page); opacity: var(--veil); }
 h1, h2, p, ul, ol { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
-h1, .logo { font: 400 40px/1.08 var(--title); text-wrap: balance; overflow-wrap: anywhere; }
+h1 { font: 400 40px/1.08 var(--title); text-wrap: balance; overflow-wrap: anywhere; }
 h2 { font: 400 24px/1.15 var(--title); overflow-wrap: anywhere; }
 a { color: inherit; }
 .avatar { display: block; }
@@ -62,14 +62,15 @@ textarea { resize: vertical; display: block; }
 .team { border-radius: 12px; padding: 6px 16px; font-weight: 700; overflow-wrap: anywhere; }
 
 /* ---- phone: joining ---- */
-.home { min-height: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; padding: clamp(32px, 9vh, 96px) 20px 0; overflow: hidden; }
-.home .logo { font-size: clamp(58px, min(14vw, 12vh), 120px); line-height: .9; color: var(--logo); }
+.home { min-height: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; padding: clamp(20px, 5vh, 72px) 20px 0; overflow: hidden; }
+img.logo { display: block; width: auto; }
+.home h1 img { height: clamp(170px, 30vh, 400px); max-width: 100%; object-fit: contain; }
 .lede { font-size: 20px; max-width: 24em; text-wrap: balance; }
 .join { width: min(100%, 360px); display: grid; gap: 12px; margin-top: 8px; }
 .code::placeholder { color: #e3c3d1; }
 .code { font: 400 40px/1.1 var(--title); text-align: center; letter-spacing: .08em; padding: 12px; border-radius: 16px; }
-.crowd { margin-top: auto; display: flex; justify-content: center; width: 100%; padding-top: 48px; }
-.crowd .avatar { flex: 0 0 clamp(104px, 18vw, 250px); margin-inline: -6px; margin-bottom: -16px; }
+.crowd { margin-top: auto; display: flex; justify-content: center; width: 100%; padding-top: 24px; }
+.crowd .avatar { flex: 0 0 clamp(104px, min(18vw, 21vh), 250px); margin-inline: -6px; margin-bottom: -16px; }
 .crowd .avatar:nth-child(even) { margin-top: 28px; margin-bottom: -44px; }
 
 .setup { max-width: 480px; margin: auto; padding: 24px 20px 40px; }
@@ -151,8 +152,10 @@ body:has(.right, .wrong, .secret) #backdrop::after { opacity: .72; }
 .library { max-width: 860px; margin: auto; padding: 28px 20px 60px; display: grid; gap: 18px; }
 .library.narrow, .library.narrow form { max-width: 480px; display: grid; gap: 16px; justify-items: start; }
 .library header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-@media (min-width: 761px) { .library header .row { flex: none; } .library .small-logo { font-size: 30px; } }
-.small-logo { font-size: 36px; color: var(--logo); text-decoration: none; }
+@media (min-width: 761px) { .library header .row { flex: none; } }
+.library header:has(.small-logo) { flex-wrap: wrap; }
+.small-logo { flex: none; }
+.small-logo .logo { height: 104px; }
 .quizzes { display: grid; gap: 12px; }
 .quizzes li { background: var(--white); border-radius: 18px; padding: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .quizzes li > div { flex: 1 1 260px; }
@@ -200,6 +203,9 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 
 /* The code sits in the middle, with the players on both sides of it. */
 .lobby { grid-template: auto 1fr auto / minmax(0, 1fr) minmax(280px, 30vw) minmax(0, 1fr); }
+/* Beside the number of players, where there is room. */
+.lobby > .logo { grid-area: 1 / 1; height: min(15vh, 200px); justify-self: start; }
+@media (max-width: 1000px) { .lobby > .logo { display: none; } }
 .lobby h1, .lobby .bar { grid-column: 1 / -1; }
 .lobby h1 { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 24px; text-align: center; }
 #ready { font-size: .62em; line-height: 1; background: var(--text); color: var(--flip); border-radius: 999px; padding: .45em .8em; font-variant-numeric: tabular-nums; }
