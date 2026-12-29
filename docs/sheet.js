@@ -1,18 +1,20 @@
 // Quizzes as spreadsheets: reads .xlsx and .csv, writes .xlsx. No browser screens here, so Node can run and test it.
 // An .xlsx file is a zip of XML files. Photos are separate files inside it, pinned to a row.
 
-import { MAX_PROMPTS, PEOPLE_ROUNDS, usualSeconds } from './quiz.js';
+import { MAX_PROMPTS, PEOPLE_ROUNDS, TRUE_FALSE, usualSeconds } from './quiz.js';
 
 const COLUMNS = ['Number', 'Kind', 'Question', 'Answer A', 'Answer B', 'Answer C', 'Answer D', 'Correct', 'Seconds', 'Hint', 'Fun fact', 'Picture'];
 const WIDTHS = [9, 18, 50, 24, 24, 24, 24, 10, 10, 40, 40, 20];
 const OTHER_NAMES = { type: 'kind', 'correct answer': 'correct', time: 'seconds', note: 'fun fact', photo: 'picture' };
 const LETTERS = 'ABCD';
+const TRUE_FALSE_KIND = /^(true ?(or|\/|&|and)? ?false|t ?\/ ?f)\??$/;
 const MAX_QUESTIONS = 60;
 const HELP = [
   'How to use this sheet',
   '',
   'Questions tab: one question in each row. The order in the sheet is the order in the game.',
-  'Kind: type Poll for a question with no right answer. Any other word is only a label for you.',
+  'Kind: type Poll for a question with no right answer, or True or false for a statement to judge. Any other word is only a label for you.',
+  'True or false: leave Answer A to Answer D empty, and type True or False under Correct.',
   'Question: up to 160 characters.',
   'Answer A to Answer D: up to 80 characters each. Leave C and D empty if you need only two answers.',
   'Correct: the letter of the right answer. For more than one, type A, C.',
@@ -331,10 +333,20 @@ export async function readSheet(bytes, fileName = '') {
       return '?';
     };
     const text = get('question');
-    const answers = [...LETTERS].map((l) => get(`answer ${l.toLowerCase()}`));
+    let answers = [...LETTERS].map((l) => get(`answer ${l.toLowerCase()}`));
     if (!text && !answers.some(Boolean)) continue;
     used.add(row);
-    const type = key(get('kind')) === 'poll' ? 'poll' : 'quiz';
+    const kind = key(get('kind'));
+    const type = kind === 'poll' ? 'poll' : TRUE_FALSE_KIND.test(kind) ? 'truefalse' : 'quiz';
+    if (type === 'truefalse') {
+      const typed = answers.filter(Boolean).map(key).sort().join();
+      if (!typed) answers = [...TRUE_FALSE, '', ''];
+      else if (typed === 'false,true') answers = answers.map((a) => TRUE_FALSE.find((t) => key(t) === key(a)) ?? '');
+      else {
+        say('is a true or false question with other answers. Clear its answers, or change its Kind.');
+        continue;
+      }
+    }
     const note = get('fun fact');
     const hint = get('hint');
     const seconds = get('seconds');
@@ -351,7 +363,8 @@ export async function readSheet(bytes, fileName = '') {
     if (hint && type === 'poll') say('is a poll, which cannot have a hint. Clear its Hint.');
     if (photos.length > 1) say('has more than one picture. Keep one.');
     const right = type === 'poll' ? [] : rightAnswers(correct, answers);
-    if (!right) say(correct ? `says the correct answer is “${correct.slice(0, 40)}”, which is not one of its answers. Type A, B, C or D.` : 'has no correct answer. Type A, B, C or D under Correct.');
+    if (type === 'truefalse' && right?.length > 1) say('cannot be both true and false. Type True or False under Correct.');
+    if (!right) say(type === 'truefalse' ? 'needs True or False under Correct.' : correct ? `says the correct answer is “${correct.slice(0, 40)}”, which is not one of its answers. Type A, B, C or D.` : 'has no correct answer. Type A, B, C or D under Correct.');
     questions.push({
       type, text, note,
       seconds: Number(seconds) || usualSeconds(type),
@@ -405,12 +418,12 @@ export function writeSheet({ title, questions, prompts = [], peopleRounds }) {
   const pictures = [];
   const rows = [[COLUMNS.map((c) => [c, HEADING]), 24]];
   questions.forEach((q, i) => {
-    const right = q.options.flatMap((o, k) => (o.correct ? LETTERS[k] : [])).join(', ');
+    const right = q.options.flatMap((o, k) => (o.correct ? (q.type === 'truefalse' ? o.text : LETTERS[k]) : [])).join(', ');
     // Every row gets a set height. Left to choose, some apps resize rows after placing the photos, which moves photos to the wrong question.
     const lines = Math.max(...[[q.text, 2], [q.hint, COLUMNS.indexOf('Hint')], [q.note, COLUMNS.indexOf('Fun fact')], ...q.options.map((o, k) => [o.text, 3 + k])].map(([t, c]) => Math.ceil(((t ?? '').length * 1.2) / WIDTHS[c]) || 1));
     if (q.picture) pictures.push({ row: i + 1, data: Uint8Array.from(atob(q.picture.split(',')[1]), (c) => c.charCodeAt(0)) });
     rows.push([[
-      [i + 1, NUMBER], [q.type === 'poll' ? 'Poll' : q.kind || 'Question', TEXT], [q.text, TEXT],
+      [i + 1, NUMBER], [q.type === 'poll' ? 'Poll' : q.type === 'truefalse' ? 'True or false' : q.kind || 'Question', TEXT], [q.text, TEXT],
       ...[0, 1, 2, 3].map((k) => [q.options[k]?.text, TEXT]),
       [q.type === 'poll' ? '' : right, TEXT], [q.seconds, NUMBER], [q.hint, TEXT], [q.note, TEXT], ['', TEXT],
     ], Math.max(q.picture ? 96 : 0, 15 * lines)]);

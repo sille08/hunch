@@ -2,7 +2,9 @@
 
 import { cleanPhoto } from './avatar.js';
 
-export const TYPES = ['quiz', 'poll'];
+export const TYPES = ['quiz', 'truefalse', 'poll'];
+/** The answers of every true or false question, in the order they are shown. */
+export const TRUE_FALSE = ['True', 'False'];
 export const PICTURE_MAX = 60_000; // Quizzes share about 5 MB of browser storage.
 
 export const MAX_PROMPTS = 30;
@@ -26,15 +28,17 @@ export function cleanQuiz(raw) {
     const type = TYPES.includes(q?.type) ? q.type : 'quiz';
     const ask = text(q?.text, 160);
     if (!ask) throw new Error(`${label} has no text.`);
-    const options = (Array.isArray(q.options) ? q.options : [])
+    const given = (Array.isArray(q.options) ? q.options : [])
       .slice(0, 4)
-      .map((o) => ({ text: text(o?.text, 80), correct: type === 'quiz' && !!o?.correct }))
+      .map((o) => ({ text: text(o?.text, 80), correct: type !== 'poll' && !!o?.correct }))
       .filter((o) => o.text);
+    const options = type === 'truefalse' ? TRUE_FALSE.map((t) => ({ text: t, correct: given.some((o) => o.correct && o.text === t) })) : given;
     if (options.length < 2) throw new Error(`${label} needs at least two answers.`);
-    if (type === 'quiz' && !options.some((o) => o.correct)) throw new Error(`${label} needs a correct answer marked.`);
+    if (type !== 'poll' && !options.some((o) => o.correct)) throw new Error(`${label} needs a correct answer marked.`);
+    if (type === 'truefalse' && options.every((o) => o.correct)) throw new Error(`${label} cannot be both true and false.`);
     const picture = cleanPhoto(q.picture, PICTURE_MAX);
     if (q.picture && !picture) throw new Error(`${label} has a picture that cannot be used. Add it again with Edit.`);
-    const hint = type === 'quiz' ? text(q.hint, 120) : '';
+    const hint = type !== 'poll' ? text(q.hint, 120) : '';
     return { type, text: ask, seconds: clamp(q.seconds, 5, 120, usualSeconds(type)), note: text(q.note, 200), options, ...(hint && { hint }), ...(picture && { picture }) };
   });
 

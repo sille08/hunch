@@ -67,3 +67,21 @@ test('hints come back from a sheet, and hints that cannot be used are reported',
   await assert.rejects(sheet('Q,Yes,No,,,Poll,Think'), /Row 2 is a poll/);
   await assert.rejects(sheet(`Q,Yes,No,A,,,${'x'.repeat(121)}`), /hint of 121 characters/);
 });
+
+test('true or false questions come back from a sheet, however they are typed', async () => {
+  const quiz = cleanQuiz({ title: 'T', questions: [{ type: 'truefalse', text: 'Malé is the capital.', hint: 'Think', options: [{ text: 'True', correct: true }, { text: 'False' }] }, { type: 'truefalse', text: 'It snows here.', options: [{ text: 'True' }, { text: 'False', correct: true }] }] });
+  assert.deepEqual(cleanQuiz(await readSheet(writeSheet(quiz))), quiz);
+  const { questions } = cleanQuiz(await readSheet(csv('One.,,,,,TRUE,,True or false,', 'Two.,,,,,false,,true/false,', 'Three.,,,,,B,,T/F,', 'Four.,False,True,,,A,,True or False?,')));
+  assert.deepEqual(questions.map((q) => [q.type, ...q.options.map((o) => o.text), q.options.findIndex((o) => o.correct)]), [0, 1, 1, 1].map((right) => ['truefalse', 'True', 'False', right]));
+  await assert.rejects(readSheet(csv('One.,Yes,No,,,A,,True or false,', 'Two.,,,,,,,True or false,', 'Three.,,,,,"A, B",,True or false,')), (e) => {
+    for (const s of ['Row 2 is a true or false question with other answers', 'Row 3 needs True or False under Correct', 'Row 4 cannot be both']) assert.ok(e.message.includes(s), s);
+    return true;
+  });
+});
+
+test('a true or false question needs exactly one right answer', () => {
+  const make = (...right) => cleanQuiz({ title: 'T', questions: [{ type: 'truefalse', text: 'Q', options: ['True', 'False'].map((text, i) => ({ text, correct: !!right[i] })) }] });
+  assert.throws(() => make(), /needs a correct answer/);
+  assert.throws(() => make(true, true), /both true and false/);
+  assert.equal(make(false, true).questions[0].options[1].correct, true);
+});
