@@ -34,6 +34,7 @@ input::placeholder, textarea::placeholder { color: #8a6377; }
 textarea { resize: vertical; display: block; }
 .problem { color: #9c1408; font-weight: 700; white-space: pre-line; }
 .problem:empty { display: none; }
+.trouble { min-height: 100%; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; }
 #status { position: fixed; inset: 12px auto auto 50%; transform: translateX(-50%); background: var(--ink); color: var(--white); padding: 10px 18px; border-radius: 12px; z-index: 9; white-space: nowrap; }
 
 .a0 { background: var(--red); color: var(--white); }
