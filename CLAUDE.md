@@ -28,6 +28,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 - `sheet.js` reads and writes the sheets without a library or a browser, so Node can test it. A mistake in a sheet must be reported by row, never dropped or guessed.
 - `prompts.js` holds the built-in questions about players. `Game.deal()` gives each phone its own when it opens the join page, the quiz's own questions first. The owner asked for a different question for each player. `askAbout` turns them off for one game.
 - `email.js` writes what players said about themselves as text and emails it through a Google Apps Script that the host pastes into their own account (`SCRIPT`). Only the host gets it. The script's address stays in `localStorage`: never commit it, or send it to phones. Changing `SCRIPT` means every host must paste and deploy it again. `Game.report()` feeds it, and must never reach a phone or the big screen.
+- `tunes.js` holds the music and effects as notes that the browser plays, and `sound.js` plays them on the host's screen only. They are original, in the style of meme sounds, because the site is public and the famous clips are other people's recordings. Never commit one of those clips.
 - `host.js` and `player.js` draw screens from the state they receive.
 - `vendor/` and `fonts/` are copied in on purpose. The site loads nothing from other domains.
 
