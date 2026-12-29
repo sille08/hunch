@@ -14,7 +14,7 @@ Phones on mobile data often cannot connect directly. To let them join, open **Mo
 
 Photos are cropped and shrunk on the phone, and go only to the host's browser and the other players. They are never uploaded to a website. The host's tab forgets them when the game is closed, and each phone remembers its own for next time.
 
-Any question can have a picture, for rounds such as "guess the person". It shows on the big screen, not on the phones, and is saved inside the quiz. The picture starts blurred and is clear halfway through the question, so guessing early earns more speed points. In a poll it is clear from the start.
+Any question can have a picture, for rounds such as "guess the person". It shows on the big screen, not on the phones, and is saved inside the quiz. The picture starts blurred, clears slowly and is fully clear only when the time runs out, so guessing early earns more speed points. In a poll it is clear from the start.
 
 Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**.
 

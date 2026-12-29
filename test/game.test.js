@@ -228,9 +228,9 @@ test('quizzes with missing pieces are refused with a readable reason', () => {
   assert.throws(() => cleanQuiz({ title: 'x', questions: [{ text: 'q', options: [{ text: 'a' }, { text: 'b' }] }] }), /correct answer/);
 });
 
-test('a picture starts blurred and is clear halfway through, except in a poll', () => {
+test('a picture starts blurred and is fully clear only when time runs out, except in a poll', () => {
   const at = (left, type = 'quiz') => blurAt({ type, seconds: 20 }, left);
-  assert.deepEqual([20_000, 15_000, 10_000, 5000, -50].map((left) => at(left)), [1, 0.5, 0, 0, 0]);
+  assert.deepEqual([20_000, 15_000, 10_000, 5000, -50].map((left) => at(left)), [1, 0.75, 0.5, 0.25, 0]);
   assert.equal(at(20_000, 'poll'), 0);
 });
 
