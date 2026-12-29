@@ -5,6 +5,9 @@ import { cleanPhoto } from './avatar.js';
 export const TYPES = ['quiz', 'poll'];
 export const PICTURE_MAX = 60_000; // Quizzes share about 5 MB of browser storage.
 
+export const MAX_PROMPTS = 30;
+export const PEOPLE_ROUNDS = 4;
+
 export const usualSeconds = (type) => (type === 'poll' ? 20 : 30);
 
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -36,10 +39,10 @@ export function cleanQuiz(raw) {
   });
 
   const prompts = (Array.isArray(raw.prompts) ? raw.prompts : [])
-    .slice(0, 6)
+    .slice(0, MAX_PROMPTS)
     .map((p) => text(p, 100))
     .filter(Boolean);
-  const peopleRounds = prompts.length ? clamp(raw.peopleRounds, 0, 20, 4) : 0;
-  if (!questions.length && !peopleRounds) throw new Error('Add at least one question.');
+  const peopleRounds = clamp(raw.peopleRounds || PEOPLE_ROUNDS, 1, 20, PEOPLE_ROUNDS);
+  if (!questions.length && !prompts.length) throw new Error('Add at least one question.');
   return { title, questions, prompts, peopleRounds };
 }

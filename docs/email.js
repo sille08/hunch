@@ -1,37 +1,36 @@
-// The final results as plain text, and emailing them to the host. The email is sent by a small script in the host's
-// own Google account, which can only write to its owner. Its address stays in this browser, like the relay's password.
-const KEY = 'hunch-results-script';
+// What players said about themselves, as plain text, and emailing it to the host. The email is sent by a small script in
+// the host's own Google account, which can only write to its owner. Its address stays in this browser, like the relay's password.
+const KEY = 'hunch-email-script';
 const LINK_MAX = 1900; // Mail apps on Windows cut or refuse longer links.
 
-const points = (n) => `${n.toLocaleString('en')} point${n === 1 ? '' : 's'}`;
-const line = (p) => `${p.rank}. ${p.name}: ${points(p.score)}, ${p.right} right`;
+const list = (label, players) => (players.length ? ['', `${label}: ${players.map((p) => p.name).join(', ')}`] : []);
 
-function write({ title, players, awards = [] }, when, listed = players.length) {
-  const hidden = players.length - listed;
+function write({ title, when, players }, listed = Infinity) {
+  const answered = players.filter((p) => p.answer);
+  const hidden = answered.length - listed;
   return [
     title,
-    `Played ${when}, ${players.length} player${players.length === 1 ? '' : 's'}`,
+    `Played ${new Date(when).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' })}, ${players.length} player${players.length === 1 ? '' : 's'}`,
     '',
-    'Final results',
-    ...players.slice(0, listed).map(line),
-    ...(hidden ? [`…and ${hidden} more. Use “Copy results” on the host screen for the full list.`] : []),
-    ...(awards.length ? ['', 'Awards', ...awards.map((a) => `${a.title}: ${a.winners.map((w) => w.name).join(' and ')} (${a.detail})`)] : []),
+    'What players said about themselves',
+    ...answered.slice(0, listed).flatMap((p) => ['', p.team ? `${p.name} (${p.team})` : p.name, p.question, `Answer: ${p.answer}`]),
+    ...(hidden > 0 ? ['', `…and ${hidden} more that did not fit. Set up “Answers email” on the host page to get every answer.`] : []),
+    ...(hidden > 0 ? [] : [...list('Did not answer', players.filter((p) => p.question && !p.answer)), ...list('Joined too late to be asked', players.filter((p) => !p.question))]),
   ].join('\n');
 }
 
-const subject = ({ title }) => `${title}: final results`;
-export const resultsText = (results, when) => write(results, when);
+const subject = ({ title }) => `${title}: what players said`;
+export const answersText = (report) => write(report);
 
 /** A link that opens a ready-written email. A very long list is shortened, and the email says so. */
-export function resultsLink(results, when) {
-  const link = (listed) =>
-    `mailto:?subject=${encodeURIComponent(subject(results))}&body=${encodeURIComponent(write(results, when, listed).replaceAll('\n', '\r\n'))}`;
-  let listed = results.players.length;
+export function answersLink(report) {
+  const link = (listed) => `mailto:?subject=${encodeURIComponent(subject(report))}&body=${encodeURIComponent(write(report, listed).replaceAll('\n', '\r\n'))}`;
+  let listed = report.players.filter((p) => p.answer).length;
   while (listed > 1 && link(listed).length > LINK_MAX) listed--;
   return link(listed);
 }
 
-/** What the host pastes into Google Apps Script. The id stops a retry from sending the same results twice. */
+/** What the host pastes into Google Apps Script. The id stops a retry from sending the same email twice. */
 export const SCRIPT = `function doPost(e) {
   let reply = { ok: true };
   try {
@@ -71,5 +70,5 @@ async function send(url, message) {
   if (!reply?.ok) throw new Error(`Google could not send the email: ${reply?.error ?? 'no reason given'}`);
 }
 
-export const sendResults = (url, results, when, id) => send(url, { id, subject: subject(results), body: resultsText(results, when) });
-export const sendTest = (url) => send(url, { id: crypto.randomUUID(), subject: 'Front Office Games: test email', body: 'It works. The final results of your games will arrive here.' });
+export const sendAnswers = (url, report) => send(url, { id: report.id, subject: subject(report), body: answersText(report) });
+export const sendTest = (url) => send(url, { id: crypto.randomUUID(), subject: 'Front Office Games: test email', body: 'It works. What players say about themselves will arrive here after every game.' });

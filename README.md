@@ -6,7 +6,7 @@ A live party quiz for work teams. The host shows a big screen, everyone plays on
 
 1. Open the site, choose **Host a game**, and press **Play** on a quiz. Choose **Individuals** or **Teams**.
 2. Put that window on the big screen and keep the tab open. It runs the game, so closing it ends the game. Reloading is fine.
-3. Players scan the QR code, make a character or use their own photo, and answer a few things about themselves.
+3. Players scan the QR code, make a character or use their own photo, and answer a question about themselves.
 
 Players do not need to be on the same network. Phones connect directly to the host's browser over WebRTC. The free public [PeerJS](https://peerjs.com) service introduces them, but the game itself does not pass through it.
 
@@ -21,6 +21,14 @@ Quizzes are saved in the host's browser. To move one to another computer or keep
 ### Final results
 
 When a game ends, the big screen shows the winners. **Fun awards** then notices more people, such as the fastest finger, the longest streak and the biggest comeback, and ends with a friendly joke for last place. Each winner also sees their award on their phone. **Full results** lists everyone's place, points and right answers, and each phone shows the full ranking too.
+
+### Questions about the players
+
+Each player gets one question about themselves when they join, such as "What was your first ever job?". Nobody shares a question until they have all been given out. Your quiz's own questions go first (up to 30, under **About the players** in the editor or on the Quiz tab of the sheet), then the game uses its own list. The answers become "Who said this?" questions during the game. To play without them, untick **Ask players about themselves** before opening the game.
+
+To get the answers by email after every game, with the name of each player, open **Answers email** on the host page and follow the steps once. A small script in your own Google account sends them, and only to you. Its address stays in that browser. If an email fails, the host page offers to try again. A game you end early sends its answers too.
+
+Without that setup, **Email the answers** at the end of a game opens your mail app with the email already written. The join page tells players that the host gets their answers.
 
 ### Teams
 
@@ -47,6 +55,8 @@ There is no server and no build step. GitHub Pages serves the `docs` folder.
 - `docs/link.js`: the phone's side of that connection
 - `docs/relay.js`: finding a route between the two, with the host's optional relay
 - `docs/host.js`, `docs/player.js`: the screens
+- `docs/prompts.js`: the built-in questions about players
+- `docs/email.js`: players' answers as text, and emailing them to the host
 - `docs/photo.js`: crops and shrinks players' photos and question pictures
 - `docs/store.js`, `docs/quiz.js`: saving and checking quizzes
 - `docs/vendor`, `docs/fonts`: PeerJS and qrcode-generator (MIT), Bagel Fat One and Figtree (OFL)

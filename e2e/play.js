@@ -83,7 +83,7 @@ try {
   await pick(); check(!(await host.evaluate(() => document.querySelector('.team-row')?.offsetParent)), 'individuals is the first choice, with no teams showing');
   await (await host.$$('.mode'))[1].click(); await rename(0, 'Front Office'); await rename(1, 'front office');
   await click(host, 'Open the game'); await until(host, () => /same name/.test(document.querySelector('.problem').textContent)); check(true, 'two teams cannot share a name');
-  await rename(1, 'Housekeeping'); await click(host, 'Add a team'); await rename(2, 'Food and Beverage'); await shot(host, 'teams-setup');
+  await host.click('#ask-about'); await rename(1, 'Housekeeping'); await click(host, 'Add a team'); await rename(2, 'Food and Beverage'); await shot(host, 'teams-setup');
   await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode'));
   const code = await host.$eval('.bigcode', (e) => e.textContent);
   const phones = [];
@@ -117,10 +117,21 @@ try {
   check((await host.$$eval('.team-row input', (l) => l.map((x) => x.value))).join() === 'Front Office,Housekeeping,Food and Beverage', 'team names are remembered');
   } else {
 
-  await click(host, 'Play'); await until(host, () => document.querySelector('.modes')); await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode'));
+  // Stands in for the host's Google script.
+  const mails = []; let mailWorks = false;
+  await host.setRequestInterception(true);
+  host.on('request', (r) => {
+    if (!r.url().startsWith('https://script.google.com/')) return r.continue();
+    const mail = JSON.parse(r.postData()); if (mailWorks) mails.push(mail);
+    r.respond({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(mailWorks ? { ok: true } : { error: 'Not today' }) });
+  });
+  await click(host, 'Answers email'); await host.type('#script-url', 'https://script.google.com/macros/s/abc/exec'); await shot(host, 'answers-email'); await click(host, 'Save and send a test');
+  await until(host, () => /could not send the email: Not today/.test(document.body.innerText)); mailWorks = true; await click(host, 'Save and send a test');
+  await until(host, () => /Test email sent/.test(document.body.innerText)); check(mails.length === 1, 'the answers email is set up with a test, and a failure is explained'); mailWorks = false;
+  await click(host, 'Play'); await until(host, () => document.querySelector('.modes')); await shot(host, 'who-plays'); await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode'));
   const code = await host.$eval('.bigcode', (e) => e.textContent);
-  const who = [['Layla', 'Too easy', ['Ice cream van', 'Pigeons', 'Mango']], ['Omar', '', ['Paper round', 'Balloons', 'Falafel']], ['Christopher Lee', 'Beginner’s luck, honestly', ['Lifeguard', '', '']]];
-  const phones = [];
+  const who = [['Layla', 'Too easy', 'Mango'], ['Omar', '', 'Pigeons'], ['Christopher Lee', 'Beginner’s luck, honestly', 'Lifeguard']];
+  const phones = []; const asked = [];
   for (const [i, [name, phrase, about]] of who.entries()) {
     const p = await page(name, 375, 667, true); phones.push(p);
     if (i === 0) { await p.goto(base); await until(p, () => document.querySelector('#code')); await shot(p, 'home'); await p.type('#code', code); await click(p, 'Join the game'); }
@@ -136,11 +147,12 @@ try {
       await until(p, () => document.querySelector('.preview image[href]')); await shot(p, 'maker-photo');
     }
     if (i === 0) { await click(p, 'Hat'); await shot(p, 'maker'); }
-    await click(p, 'Next'); await until(p, () => document.querySelector('#about0'));
-    for (const [k, a] of about.entries()) await p.type(`#about${k}`, a);
+    await click(p, 'Next'); await until(p, () => document.querySelector('#about'));
+    asked.push(await p.$eval('label[for=about]', (l) => l.textContent)); await p.type('#about', about);
     if (i === 0) await shot(p, 'about');
     await click(p, 'I’m in'); await until(p, () => document.querySelector('.reactions'));
   }
+  check(new Set(asked).size === 3, `each player gets a different question (${asked.join(' ')})`);
   await until(host, () => document.querySelectorAll('.badge').length === 3);
   const pictured = (p, where) => until(p, (w) => document.querySelector(`${w} image[href^="data:image/jpeg"]`), where);
   await pictured(host, '.badge'); await pictured(phones[0], '.card-main'); check(true, 'photo shows on the big screen and the phone');
@@ -180,18 +192,21 @@ try {
   }
   await until(host, () => document.querySelector('.podium')); await shot(host, 'end'); await shot(phones[0], 'phone-end');
   check(await phones[0].$$eval('.standings li', (l) => l.length === 3) && !!(await phones[0].$('.standings .me')), 'phones show everyone’s final place');
+  await until(host, () => /Try again/.test(document.querySelector('#email').textContent)); await shot(host, 'end-email-failed'); mailWorks = true;
+  await click(host, 'Answers not sent. Try again'); await until(host, () => /emailed to you/.test(document.querySelector('#email').textContent));
+  check(mails.length === 2 && who.every(([name, , answer], i) => mails[1].body.includes(`${name}\n${asked[i]}\nAnswer: ${answer}`)), 'the answers are emailed with names, after a retry');
   await click(host, 'Fun awards'); await until(host, () => document.querySelector('.awards .last')); await new Promise((r) => setTimeout(r, 5200)); await shot(host, 'awards'); check((await Promise.all(phones.map((p) => p.$('.my-award')))).some(Boolean), 'an award also shows on its winner’s phone');
   await click(host, 'Full results'); await until(host, () => document.querySelectorAll('.results li').length === 3); await shot(host, 'results');
-  await host.reload(); await until(host, () => document.querySelector('.podium')); await click(host, 'Fun awards'); await click(host, 'Full results'); check((await host.$$('.results li')).length === 3, 'a host reload keeps the final results');
+  await host.reload(); await until(host, () => document.querySelector('.podium')); await click(host, 'Fun awards'); await click(host, 'Full results'); check((await host.$$('.results li')).length === 3, 'a host reload keeps the final results'); await until(host, () => /emailed to you/.test(document.querySelector('#email')?.textContent)); check(mails.length === 2, 'a host reload does not email the answers twice');
   for (const p of phones) await until(p, () => document.querySelector('#status').hidden);
   await new Promise((r) => setTimeout(r, 1000));
-  check(subjects === 4, `four questions were about players (${subjects})`);
+  check(subjects === 3, `three questions were about players (${subjects})`);
   await click(host, 'Back to quizzes'); await until(host, () => document.querySelector('.quizzes li'));
   await until(phones[0], () => document.querySelector('#code')); check(true, 'closing sends phones home');
   await click(host, 'Play'); await until(host, () => document.querySelector('.modes')); await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode'));
   const code2 = await host.$eval('.bigcode', (e) => e.textContent);
   await phones[0].$eval('#code', (e) => (e.value = '')); await phones[0].type('#code', code2); await click(phones[0], 'Join the game');
-  await until(phones[0], () => document.querySelector('#name')); await click(phones[0], 'Next'); await until(phones[0], () => document.querySelector('#about0')); await click(phones[0], 'I’m in');
+  await until(phones[0], () => document.querySelector('#name')); await click(phones[0], 'Next'); await until(phones[0], () => document.querySelector('#about')); await click(phones[0], 'I’m in');
   await until(host, () => document.querySelectorAll('.badge').length === 1); check(true, 'same phone and host can play a second game');
   await host.evaluate(() => document.querySelector('.badge button').click());
   await until(phones[0], () => /removed you/.test(document.body.innerText)); check(true, 'host can remove a player');
@@ -204,7 +219,7 @@ try {
   await host.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.innerText.includes('Photo round')).querySelector('.go').click()); await until(host, () => document.querySelector('.modes')); await click(host, 'Open the game');
   await until(host, () => document.querySelector('.bigcode'));
-  await phones[1].goto(`${base}?code=${await host.$eval('.bigcode', (e) => e.textContent)}`); await until(phones[1], () => document.querySelector('#name')); await click(phones[1], 'Join');
+  await phones[1].goto(`${base}?code=${await host.$eval('.bigcode', (e) => e.textContent)}`); await until(phones[1], () => document.querySelector('#name')); await click(phones[1], 'Next'); await until(phones[1], () => document.querySelector('#about')); await phones[1].type('#about', 'Early answer'); await click(phones[1], 'I’m in');
   await until(host, () => document.querySelectorAll('.badge').length === 1); await click(host, 'Start the game');
   const blur = () => host.evaluate(() => Number(/blur\(([\d.]+)px/.exec(document.querySelector('.picture').style.filter)?.[1] ?? 0));
   await until(host, () => document.querySelector('.asking .picture')); const start = await blur(); await shot(host, 'photo-blurred');
@@ -215,6 +230,7 @@ try {
   check(left === 8, `the photo is clear halfway through (${left} s left)`); await shot(host, 'photo-clear');
   await until(phones[1], () => document.querySelector('.answers button')); check(!(await phones[1].$('.picture')), 'the phone does not get the photo');
   await phones[1].evaluate(() => document.querySelector('.answers button').click()); await until(host, () => document.querySelector('.revealed .picture')); await shot(host, 'photo-reveal');
+  await click(host, 'End game'); await until(host, () => /emailed to you/.test(document.querySelector('#email')?.textContent)); check(mails.length === 3 && /Early answer/.test(mails[2].body), 'a game that is stopped early still emails its answers'); await shot(host, 'library-emailed');
   }
 } catch (e) { check(false, e.stack); for (const c of browser.browserContexts()) for (const p of await c.pages()) if (p.url().startsWith('http')) console.log('STATE', await p.evaluate(() => document.querySelector('#app').className + ' | ' + document.body.innerText.replace(/\n+/g, ' / ').slice(0, 260))); }
 check(!errors.length, `no page errors ${errors.join('; ')}`);

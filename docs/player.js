@@ -15,7 +15,7 @@ const read = (store, key) => {
   }
 };
 const saved = read(localStorage, 'hunch-me') ?? {};
-const me = { name: saved.name ?? '', phrase: saved.phrase ?? '', avatar: saved.avatar ? cleanAvatar(saved.avatar) : randomAvatar(), photo: cleanPhoto(saved.photo), about: [] };
+const me = { name: saved.name ?? '', phrase: saved.phrase ?? '', avatar: saved.avatar ? cleanAvatar(saved.avatar) : randomAvatar(), photo: cleanPhoto(saved.photo), answer: '' };
 
 const linked = new URLSearchParams(location.search).get('code');
 let session = read(sessionStorage, 'hunch-game') ?? read(localStorage, 'hunch-game');
@@ -40,6 +40,7 @@ const net = playerLink({
   onMessage(m) {
     if (m.type === 'room') {
       room = m;
+      me.answer = '';
       message = '';
       character();
     } else if (m.type === 'joined') keepSession({ code: m.code, token: m.token });
@@ -182,11 +183,11 @@ function character() {
       h('label', { for: 'phrase' }, 'Victory phrase', h('small', {}, 'Shown on the big screen when you are in the lead')),
       h('input', { id: 'phrase', maxlength: 40, autocomplete: 'off', placeholder: 'Too easy', value: me.phrase, dir: 'auto', oninput: (e) => (me.phrase = e.target.value) }),
       problem(),
-      h('button', { type: 'submit', class: 'big' }, room.teams || room.prompts.length ? 'Next' : 'Join')),
+      h('button', { type: 'submit', class: 'big' }, room.teams || room.ask ? 'Next' : 'Join')),
   );
 }
 
-const afterTeam = () => (room.prompts.length ? aboutYou() : join());
+const afterTeam = () => (room.ask ? aboutYou() : join());
 
 function pickTeam() {
   show(
@@ -205,18 +206,16 @@ function aboutYou() {
     'setup',
     h('form', { onsubmit: (e) => (e.preventDefault(), (e.submitter.disabled = true), join()) },
       h('h1', {}, 'Now, about you'),
-      h('p', {}, 'The others will have to guess who said what. Everyone in the game may see these, so skip any you would rather not share.'),
-      room.prompts.map((p, i) => [
-        h('label', { for: `about${i}` }, p),
-        h('input', { id: `about${i}`, maxlength: 50, autocomplete: 'off', value: me.about[i] ?? '', dir: 'auto', oninput: (e) => (me.about[i] = e.target.value) }),
-      ]),
+      h('p', {}, 'The others may have to guess who said this. Everyone in the game may see it, and the host gets a list of who answered what. Leave it empty if you would rather not share.'),
+      h('label', { for: 'about' }, room.ask.text),
+      h('input', { id: 'about', maxlength: 50, autocomplete: 'off', value: me.answer, dir: 'auto', oninput: (e) => (me.answer = e.target.value) }),
       problem(),
       h('button', { type: 'submit', class: 'big' }, 'I’m in'),
       h('button', { type: 'button', class: 'quiet', onclick: () => ((message = ''), room.teams ? pickTeam() : character()) }, 'Back')),
   );
 }
 
-const join = () => net.send({ type: 'join', name: me.name, phrase: me.phrase, avatar: me.avatar, photo: me.photo, team: me.team, about: room.prompts.map((_, i) => me.about[i] ?? '') }, { keep: true });
+const join = () => net.send({ type: 'join', name: me.name, phrase: me.phrase, avatar: me.avatar, photo: me.photo, team: me.team, about: room.ask && { id: room.ask.id, answer: me.answer } }, { keep: true });
 
 // ---- during the game ----
 

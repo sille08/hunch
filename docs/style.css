@@ -114,6 +114,7 @@ body:has(.secret) { background: var(--yellow); }
 .library { max-width: 860px; margin: auto; padding: 28px 20px 60px; display: grid; gap: 18px; }
 .library.narrow, .library.narrow form { max-width: 480px; display: grid; gap: 16px; justify-items: start; }
 .library header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+@media (min-width: 761px) { .library header .row { flex: none; } .library .small-logo { font-size: 30px; } }
 .small-logo { font-size: 36px; color: var(--red); text-decoration: none; }
 .quizzes { display: grid; gap: 12px; }
 .quizzes li { background: var(--white); border-radius: 18px; padding: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -144,6 +145,8 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 .meta .field:not(:first-child) { flex: 1 1 260px; }
 .thumb { height: 96px; max-width: 100%; border-radius: 12px; }
 .tools { margin-left: -12px; }
+.steps { list-style: decimal; padding-left: 1.4em; display: grid; gap: 10px; }
+#email[role=status] { padding: 12px; }
 .savebar { position: sticky; bottom: 0; background: var(--pink); padding: 14px 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
 .savebar .problem { margin-right: auto; }
 
@@ -250,7 +253,7 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 .p1 > div:last-child { height: 38vh; background: var(--red); }
 .p2 > div:last-child { height: 27vh; background: var(--blue); }
 .p3 > div:last-child { height: 22vh; background: var(--green); }
-.place q { background: var(--white); border-radius: 16px; padding: 10px 18px; margin-bottom: 14px; font-weight: 700; font-size: clamp(17px, 1.6vw, 28px); }
+.place q { background: var(--white); border-radius: 16px; padding: 10px 18px; margin-bottom: 10px; font-weight: 700; font-size: clamp(17px, 1.6vw, 28px); }
 .awards { grid-template-rows: auto 1fr auto; text-align: center; }
 .awards ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-content: center; grid-auto-rows: 1fr; }
 .awards .n1 { grid-template-columns: minmax(auto, 480px); justify-content: center; }

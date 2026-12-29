@@ -1,7 +1,7 @@
 // Starts the page. Browsers keep each file for up to ten minutes, so after an update they can mix new files with
 // old ones, and one mismatch leaves the page blank. Checking every file first means they always belong together.
 const FILES = [
-  'avatar.js', 'game.js', 'link.js', 'photo.js', 'quiz.js', 'relay.js', 'room.js', 'shared.js', 'sheet.js', 'sound.js', 'store.js',
+  'avatar.js', 'email.js', 'game.js', 'link.js', 'photo.js', 'prompts.js', 'quiz.js', 'relay.js', 'room.js', 'shared.js', 'sheet.js', 'sound.js', 'store.js',
   'host.js', 'player.js', 'vendor/qrcode.mjs',
 ];
 const page = document.body.classList.contains('host') ? './host.js' : './player.js';

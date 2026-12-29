@@ -1,14 +1,13 @@
 // Quizzes as spreadsheets: reads .xlsx and .csv, writes .xlsx. No browser screens here, so Node can run and test it.
 // An .xlsx file is a zip of XML files. Photos are separate files inside it, pinned to a row.
 
-import { usualSeconds } from './quiz.js';
+import { MAX_PROMPTS, PEOPLE_ROUNDS, usualSeconds } from './quiz.js';
 
 const COLUMNS = ['Number', 'Kind', 'Question', 'Answer A', 'Answer B', 'Answer C', 'Answer D', 'Correct', 'Seconds', 'Hint', 'Fun fact', 'Picture'];
 const WIDTHS = [9, 18, 50, 24, 24, 24, 24, 10, 10, 40, 40, 20];
 const OTHER_NAMES = { type: 'kind', 'correct answer': 'correct', time: 'seconds', note: 'fun fact', photo: 'picture' };
 const LETTERS = 'ABCD';
 const MAX_QUESTIONS = 60;
-const MAX_PROMPTS = 6;
 const HELP = [
   'How to use this sheet',
   '',
@@ -22,7 +21,7 @@ const HELP = [
   'Fun fact: shown after the answer, up to 200 characters. You can leave it empty.',
   'Picture: insert a photo and place it inside the row of its question. Links do not work. It starts blurred and is clear halfway through the time. In a poll it is clear from the start.',
   '',
-  'Quiz tab: the title, and what players are asked about themselves when they join.',
+  `Quiz tab: the title, and up to ${MAX_PROMPTS} of your own questions about the players. Each player gets a different one when they join. If yours run out, the game uses its own.`,
   '',
   'When you finish, save the file as .xlsx, open the host page and press Upload sheet.',
   'A sheet with the same title as a quiz you already have replaces that quiz.',
@@ -290,7 +289,7 @@ function readSettings(tabs, fileName) {
   const values = new Map([...(tab?.rows.values() ?? [])].map(([label, value]) => [key(label), plain(value?.date ? '' : value)]));
   const prompts = Array.from({ length: MAX_PROMPTS }, (_, i) => values.get(`player prompt ${i + 1}`)).filter(Boolean);
   const fromFile = plain(fileName.replace(/\.[^.]*$/, '').replace(/\s*\(\d+\)$/, '').replace(/[_-]+/g, ' '));
-  return { title: values.get('title') || fromFile || 'My quiz', prompts, peopleRounds: values.get('questions about players') || (prompts.length ? 4 : 0) };
+  return { title: values.get('title') || fromFile || 'My quiz', prompts, peopleRounds: values.get('questions about players') || PEOPLE_ROUNDS };
 }
 
 /** Which answers are right: letters such as "A" or "A, C", or the answer itself. Null means it could not tell. */
@@ -402,7 +401,7 @@ function jpegSize(bytes) {
 }
 
 /** The bytes of an .xlsx for a quiz. A question may carry a `kind` label to show in place of "Question". */
-export function writeSheet({ title, questions, prompts = [], peopleRounds = 0 }) {
+export function writeSheet({ title, questions, prompts = [], peopleRounds }) {
   const pictures = [];
   const rows = [[COLUMNS.map((c) => [c, HEADING]), 24]];
   questions.forEach((q, i) => {
@@ -419,7 +418,7 @@ export function writeSheet({ title, questions, prompts = [], peopleRounds = 0 })
   // Empty rows for new questions, already marked as text.
   while (rows.length <= MAX_QUESTIONS) rows.push([COLUMNS.map((c) => ['', ['Number', 'Seconds'].includes(c) ? NUMBER : TEXT])]);
 
-  const settings = [['Title', title], ['Questions about players', peopleRounds], ...Array.from({ length: MAX_PROMPTS }, (_, i) => [`Player prompt ${i + 1}`, prompts[i]])]
+  const settings = [['Title', title], ['Questions about players', peopleRounds || PEOPLE_ROUNDS], ...Array.from({ length: MAX_PROMPTS }, (_, i) => [`Player prompt ${i + 1}`, prompts[i]])]
     .map(([label, value]) => [[[label, HEADING], [value, typeof value === 'number' ? NUMBER : TEXT]]]);
   const help = HELP.map((line, i) => [[[line, i ? TEXT : HEADING]]]);
 

@@ -1,7 +1,8 @@
+import { SCRIPT, answersLink, cleanScriptUrl, loadScript, saveScript, sendAnswers, sendTest } from './email.js';
 import { MAX_TEAMS, blurAt, cleanTeams } from './game.js';
 import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
 import { shrinkPicture } from './photo.js';
-import { usualSeconds } from './quiz.js';
+import { MAX_PROMPTS, PEOPLE_ROUNDS, usualSeconds } from './quiz.js';
 import { openRoom, savedRoom } from './room.js';
 import { addPhoto, avatar, fmt, h, shape } from './shared.js';
 import { sound, soundOn, toggleSound } from './sound.js';
@@ -20,6 +21,9 @@ let net;
 let unsaved = false;
 let endScreen = 'podium'; // or 'awards' or 'results'
 let celebrated = false;
+let report = null; // what players of the last game said about themselves
+let mail = ''; // sending, sent or failed
+const MAILED = 'hunch-answers-mailed';
 addEventListener('beforeunload', (e) => unsaved && e.preventDefault());
 
 const show = (cls, ...nodes) => {
@@ -34,10 +38,11 @@ const shortUrl = () => room.joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '
 
 // ---- library ----
 
+/** `good` can be a function that makes the message, so it is up to date when the page appears. */
 async function library(note = '', good = '') {
   const quizzes = await listQuizzes();
   const problem = h('p', { id: 'problem', class: 'problem', role: 'alert' }, note);
-  const done = h('p', { role: 'status', hidden: !good }, good);
+  const done = h('p', { role: 'status', hidden: !good }, typeof good === 'function' ? good() : good);
   const file = h('input', {
     id: 'import', type: 'file', accept: '.xlsx,.csv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,application/json', hidden: true,
     async onchange() {
@@ -54,12 +59,12 @@ async function library(note = '', good = '') {
   });
   show('library',
     h('header', {}, h('a', { href: './', class: 'logo small-logo' }, 'Front Office Games'),
-      h('div', { class: 'row' }, file, h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Upload sheet'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
+      h('div', { class: 'row' }, file, h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => answersEmail() }, 'Answers email'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Upload sheet'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
     h('h1', {}, 'What are we playing?'), problem, done,
     quizzes.length
       ? h('ul', { class: 'quizzes' }, quizzes.map((q) =>
           h('li', {},
-            h('div', {}, h('h2', { dir: 'auto' }, q.title), h('p', {}, `${count(q.questions.length, 'question')}${q.peopleRounds ? `, plus up to ${q.peopleRounds} about the players` : ''}`)),
+            h('div', {}, h('h2', { dir: 'auto' }, q.title), h('p', {}, `${count(q.questions.length, 'question')}, plus up to ${q.peopleRounds || PEOPLE_ROUNDS} about the players`)),
             h('button', { type: 'button', class: 'quiet', onclick: () => exportQuiz(q) }, 'Download sheet'),
             h('button', { type: 'button', class: 'quiet', onclick: async () => editor(q.id, await loadQuiz(q.id)) }, 'Edit'),
             h('button', { type: 'button', class: 'go', onclick: async () => whoPlays(await loadQuiz(q.id)) }, 'Play'))))
@@ -74,10 +79,10 @@ const PLAYERS_KEY = 'hunch-players';
 
 function lastPlayers() {
   try {
-    const { byTeam, teams } = JSON.parse(localStorage.getItem(PLAYERS_KEY));
-    return { byTeam: !!byTeam, teams: cleanTeams(teams).map(({ name, color }) => ({ name, color: TEAM_COLORS[color] ? color : 0 })) };
+    const { byTeam, teams, askAbout } = JSON.parse(localStorage.getItem(PLAYERS_KEY));
+    return { byTeam: !!byTeam, askAbout: askAbout !== false, teams: cleanTeams(teams).map(({ name, color }) => ({ name, color: TEAM_COLORS[color] ? color : 0 })) };
   } catch {
-    return { byTeam: false, teams: [0, 1].map((color) => ({ name: `${TEAM_COLORS[color]} team`, color })) };
+    return { byTeam: false, askAbout: true, teams: [0, 1].map((color) => ({ name: `${TEAM_COLORS[color]} team`, color })) };
   }
 }
 
@@ -122,14 +127,18 @@ function whoPlays(quiz) {
       }
       localStorage.setItem(PLAYERS_KEY, JSON.stringify(choice));
       e.submitter.disabled = true;
-      live({ quiz, teams: choice.byTeam ? choice.teams : null });
+      live({ quiz, teams: choice.byTeam ? choice.teams : null, askAbout: choice.askAbout });
     },
   },
     h('header', {}, h('h1', {}, 'Who is playing?'), h('button', { type: 'button', class: 'quiet', onclick: () => library() }, 'Back')),
     h('p', { dir: 'auto' }, quiz.title),
     h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Who is playing?' },
       mode(false, 'Individuals', 'Everyone plays for themselves.'), mode(true, 'Teams', 'Shifts or departments compete.')),
-    teams, problem,
+    teams,
+    h('label', { class: 'mode' },
+      h('input', { type: 'checkbox', id: 'ask-about', checked: choice.askAbout, onchange: (e) => (choice.askAbout = e.target.checked) }),
+      h('span', {}, h('strong', {}, 'Ask players about themselves'), 'Each player gets a different question when they join. The game mixes “who said this?” questions from the answers.')),
+    problem,
     h('div', { class: 'row' }, h('button', { type: 'submit', class: 'go' }, 'Open the game'))));
 }
 
@@ -174,6 +183,56 @@ function mobileData() {
     h('p', {}, 'These details are saved in this browser only. They are never sent to players.'));
 }
 
+// ---- answers email ----
+
+function answersEmail() {
+  const current = loadScript();
+  const problem = h('p', { class: 'problem', role: 'alert' });
+  const address = h('input', { id: 'script-url', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'https://script.google.com/macros/s/…/exec', value: current ?? '' });
+  const save = h('button', { type: 'submit', class: 'go' }, 'Save and send a test');
+  const copy = h('button', {
+    type: 'button', class: 'small',
+    async onclick() {
+      copy.textContent = await navigator.clipboard.writeText(SCRIPT).then(() => 'Copied', () => 'Could not copy');
+      setTimeout(() => (copy.textContent = 'Copy the script'), 2000);
+    },
+  }, 'Copy the script');
+  const b = (text) => h('strong', {}, text);
+  show('library',
+    h('header', {}, h('h1', {}, 'Answers email'), h('button', { type: 'button', class: 'quiet', onclick: () => library() }, 'Back')),
+    h('p', {}, 'After every game, get an email with what each player said about themselves and their name. A small script in your own Google account sends it, and only to you. Set it up once on this computer:'),
+    h('ol', { class: 'steps' },
+      h('li', {}, h('a', { href: 'https://script.google.com/home/projects/create', target: '_blank', rel: 'noopener' }, 'Open a new Google script'), ' and sign in with the account that should get the email.'),
+      h('li', {}, copy, ' Delete what is in the editor, paste this instead, and press the save icon.'),
+      h('li', {}, 'Press ', b('Deploy'), ', then ', b('New deployment'), '. Press the gear and choose ', b('Web app'), '.'),
+      h('li', {}, 'Set ', b('Execute as'), ' to ', b('Me'), ' and ', b('Who has access'), ' to ', b('Anyone'), ', then press ', b('Deploy'), '.'),
+      h('li', {}, 'Press ', b('Authorize access'), ' and pick your account. Google warns that it has not checked this script, because it is your own. Press ', b('Advanced'), ', then the link to continue, then ', b('Allow'), '.'),
+      h('li', {}, 'Copy the ', b('Web app'), ' address and paste it here.')),
+    h('form', {
+      class: 'questions',
+      async onsubmit(e) {
+        e.preventDefault();
+        problem.textContent = '';
+        save.disabled = true;
+        save.textContent = 'Sending a test…';
+        try {
+          const url = cleanScriptUrl(address.value);
+          await sendTest(url);
+          if (!save.isConnected) return; // They pressed Back while it was sending.
+          saveScript(url);
+          library('', 'Test email sent. Check your inbox, and the spam folder too. Players’ answers will now arrive after every game.');
+        } catch (err) {
+          problem.textContent = err.message;
+          save.disabled = false;
+          save.textContent = 'Save and send a test';
+        }
+      },
+    },
+      h('label', { class: 'field' }, h('span', {}, 'Web app address'), address), problem,
+      h('div', { class: 'row' }, save, current && h('button', { type: 'button', class: 'quiet', onclick: () => (saveScript(null), library('', 'Answers will no longer be emailed.')) }, 'Stop emailing answers'))),
+    h('p', {}, 'Keep this address to yourself: anyone who has it can send you emails through the script. It is saved in this browser only and never sent to players.'));
+}
+
 // ---- editor ----
 
 const blank = (type) => ({
@@ -183,8 +242,7 @@ const blank = (type) => ({
 
 function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
   const quiz = existing ?? {
-    title: '', peopleRounds: 4, questions: [blank('quiz')],
-    prompts: ['What was your first ever job?', 'What small thing scares you more than it should?', 'What would you happily eat every day?'],
+    title: '', peopleRounds: PEOPLE_ROUNDS, questions: [blank('quiz')], prompts: [],
   };
   const list = h('div', { class: 'questions' });
   const prompts = h('div', { class: 'prompts' });
@@ -195,9 +253,9 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
   const drawPrompts = () =>
     prompts.replaceChildren(
       ...quiz.prompts.map((p, i) => h('div', { class: 'row' },
-        h('input', { value: p, maxlength: 100, dir: 'auto', 'aria-label': `Player prompt ${i + 1}`, oninput: (e) => (quiz.prompts[i] = e.target.value) }),
-        h('button', { type: 'button', class: 'quiet', 'aria-label': `Remove player prompt ${i + 1}`, onclick: () => (quiz.prompts.splice(i, 1), touch(), drawPrompts()) }, 'Remove'))),
-      quiz.prompts.length < 6 ? h('button', { type: 'button', class: 'small', onclick: () => (quiz.prompts.push(''), touch(), drawPrompts(), prompts.querySelector('.row:last-of-type input').focus()) }, 'Add a prompt') : '');
+        h('input', { value: p, maxlength: 100, dir: 'auto', 'aria-label': `Question ${i + 1} about the players`, oninput: (e) => (quiz.prompts[i] = e.target.value) }),
+        h('button', { type: 'button', class: 'quiet', 'aria-label': `Remove question ${i + 1} about the players`, onclick: () => (quiz.prompts.splice(i, 1), touch(), drawPrompts()) }, 'Remove'))),
+      quiz.prompts.length < MAX_PROMPTS ? h('button', { type: 'button', class: 'small', onclick: () => (quiz.prompts.push(''), touch(), drawPrompts(), prompts.querySelector('.row:last-of-type input').focus()) }, 'Add your own question') : '');
 
   const pictureRow = (q, i) => {
     const row = h('div', { class: 'row' });
@@ -285,9 +343,9 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
       field('Title', h('input', { id: 'title', value: quiz.title, maxlength: 60, dir: 'auto', oninput: (e) => (quiz.title = e.target.value) })),
       h('section', { class: 'about' },
         h('h2', {}, 'About the players'),
-        h('p', {}, 'Everyone answers these while joining. The game turns the answers into “who said this?” questions and mixes them in.'),
+        h('p', {}, 'Each player gets one question when they join, and nobody shares one until they run out. The game asks yours first, then its own. It turns the answers into “who said this?” questions and mixes them in.'),
         prompts,
-        field('How many of these questions to ask', h('input', { type: 'number', min: 0, max: 20, value: quiz.peopleRounds, oninput: (e) => (quiz.peopleRounds = Number(e.target.value)) }))),
+        field('How many “who said this?” questions in a game', h('input', { type: 'number', min: 1, max: 20, value: quiz.peopleRounds || PEOPLE_ROUNDS, oninput: (e) => (quiz.peopleRounds = Number(e.target.value)) }))),
       h('h2', {}, 'Questions'), list,
       h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => add('quiz') }, 'Add a question'), h('button', { type: 'button', onclick: () => add('poll') }, 'Add a poll')),
       h('div', { class: 'savebar' }, problem,
@@ -322,10 +380,13 @@ function live(source) {
         shown = '';
         endScreen = 'podium';
         celebrated = false;
+        report = null;
+        mail = '';
       } else if (m.type === 'state') {
         state = m;
         draw();
-      } else if (m.type === 'photo') addPhoto(m.id, m.data);
+      } else if (m.type === 'report') report = m.report;
+      else if (m.type === 'photo') addPhoto(m.id, m.data);
       else if (m.type === 'reaction') float(m);
       else if (m.type === 'closed') leave(m.reason);
     },
@@ -336,7 +397,7 @@ function leave(note = '') {
   room = state = null;
   shown = '';
   seen = new Set();
-  library(note);
+  library(note, report && (() => emailButton()));
 }
 
 function float({ emoji, name, avatar: a }) {
@@ -352,8 +413,46 @@ function bar(...right) {
   const mute = h('button', { type: 'button', class: 'quiet', onclick: () => (mute.textContent = toggleSound() ? 'Sound on' : 'Sound off') }, soundOn() ? 'Sound on' : 'Sound off');
   return h('footer', { class: 'bar' },
     h('span', {}, ['lobby', 'end'].includes(state.phase) ? state.title : `Join at ${shortUrl()} with ${room.code}`),
-    h('button', { type: 'button', class: 'quiet', onclick: () => (state.phase === 'end' || confirm('End this game for everyone?')) && (net.send({ type: 'finish' }), leave()) }, state.phase === 'end' ? 'Back to quizzes' : 'End game'),
+    h('button', { type: 'button', class: 'quiet', onclick: () => (state.phase === 'end' || confirm('End this game for everyone?')) && endGame() }, state.phase === 'end' ? 'Back to quizzes' : 'End game'),
     mute, ...right);
+}
+
+/** A game that is stopped early still sends its answers. */
+function endGame() {
+  const early = state.phase !== 'end';
+  if (early) report = net.report();
+  net.send({ type: 'finish' });
+  leave();
+  if (early) emailAnswers();
+}
+
+/** Emails what players said about themselves, once per game. Reloading the last screen does not send it again. */
+async function emailAnswers() {
+  const mine = report;
+  if (!mine || !loadScript()) return;
+  const status = (value) => {
+    if (mine.id !== report?.id) return; // The host has moved on to another game.
+    mail = value;
+    document.getElementById('email')?.replaceWith(emailButton());
+  };
+  if (sessionStorage.getItem(MAILED) === mine.id) return status('sent');
+  status('sending');
+  try {
+    await sendAnswers(loadScript(), mine);
+    sessionStorage.setItem(MAILED, mine.id);
+    status('sent');
+  } catch (e) {
+    console.warn(e.message);
+    status('failed');
+  }
+}
+
+function emailButton() {
+  if (!report) return '';
+  // Without the Google script, a ready-written email opens beside the game. Some browsers show webmail in the same tab.
+  if (!loadScript()) return h('a', { id: 'email', class: 'button', target: '_blank', rel: 'noopener', href: answersLink(report) }, 'Email the answers');
+  if (mail === 'failed') return h('button', { type: 'button', id: 'email', onclick: emailAnswers }, 'Answers not sent. Try again');
+  return h('strong', { id: 'email', role: 'status' }, mail === 'sent' ? 'Answers emailed to you' : 'Emailing the answers…');
 }
 
 const removePlayer = (p) => confirm(`Remove ${p.name} from the game?`) && net.send({ type: 'kick', id: p.id });
@@ -443,9 +542,11 @@ const VIEWS = {
       h('h1', {}, podium[0] ? `${winners.join(' and ')} win${winners.length > 1 ? '' : 's'}!` : 'That’s all'),
       h('section', { class: 'podium' }, podium.map((p, i) => h('div', { class: `place p${i + 1}` },
         i === 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : '', teams ? h('div', { class: 'crew' }, p.best.map((m) => avatar(m.avatar))) : avatar(p.avatar), h('div', { class: teams && `t${p.color}` }, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), h('span', {}, fmt(p.score)))))),
-      bar(state.awards.length ? go('awards', 'Fun awards') : go('results', 'Full results')));
-    if (!celebrated) sound('win');
+      bar(emailButton(), state.awards.length ? go('awards', 'Fun awards') : go('results', 'Full results')));
+    if (celebrated) return;
     celebrated = true;
+    sound('win');
+    emailAnswers();
   },
 };
 
@@ -456,7 +557,7 @@ function awards() {
     h('ul', { class: `n${state.awards.length}` }, state.awards.map((a, i) => h('li', { class: a.last && 'last', style: `animation-delay:${0.3 + i * 0.7}s` },
       h('div', { class: 'faces' }, a.winners.map((w) => avatar(w.avatar))),
       h('h2', {}, a.title), h('strong', { dir: 'auto' }, names(a)), h('p', {}, a.detail)))),
-    bar(go('results', 'Full results')));
+    bar(emailButton(), go('results', 'Full results')));
   sound('reveal');
 }
 
@@ -483,7 +584,7 @@ function results() {
     h('ol', { tabindex: '0', 'aria-label': 'Final results', style: `--columns:${columns};--rows:${Math.ceil(players.length / columns)}` }, players.map((p) =>
       h('li', { class: p.rank === 1 ? 'first' : '' }, h('b', {}, p.rank), avatar(p.avatar), h('strong', { dir: 'auto' }, p.name, teams && h('small', {}, teamName(p))),
         h('span', {}, h('b', {}, fmt(p.score)), h('small', {}, `${p.right} right`))))),
-    bar(go('podium', 'Show the winners')));
+    bar(emailButton(), go('podium', 'Show the winners')));
 }
 
 const picture = (q) => (q.picture ? h('img', { class: 'picture', src: q.picture, alt: 'Picture for this question' }) : null);
