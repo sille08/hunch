@@ -213,6 +213,13 @@ try {
   const pictured = (p, where) => until(p, (w) => document.querySelector(`${w} image[href^="data:image/jpeg"]`), where);
   await pictured(host, '.badge'); await pictured(phones[0], '.card-main'); check(true, 'photo shows on the big screen and the phone');
   await new Promise((r) => setTimeout(r, 700)); await shot(host, 'lobby');
+  // The next change to the players replaces these copies.
+  const placed = await host.evaluate(() => {
+    for (const side of document.querySelectorAll('.side')) for (let n = 0; n < 20; n++) side.append(side.children[0].cloneNode(true));
+    const box = document.querySelector('.ticket').getBoundingClientRect();
+    return { off: Math.abs(box.left + box.right - innerWidth) / 2, over: document.documentElement.scrollHeight - innerHeight };
+  });
+  check(placed.off < 1 && placed.over <= 0, 'the code stays in the middle, and a full room fits the screen'); await shot(host, 'lobby-full');
   await phones[1].reload(); await until(phones[1], () => document.querySelector('.card-main'));
   check((await host.$$('.badge')).length === 3, 'phone reload keeps the same player');
   await host.reload(); await until(host, () => document.querySelectorAll('.badge').length === 3); await pictured(host, '.badge'); check(true, 'host reload keeps the game and the photo');
