@@ -7,6 +7,15 @@ export const INTRO_MS = 3500;
 export const PEOPLE_SECONDS = 30;
 export const MAX_PLAYERS = 100;
 export const MAX_TEAMS = 6;
+const CLOSE_MS = 5000; // A right answer this near the end counts as cutting it close.
+const MAX_AWARDS = 5; // Six cards fit the big screen, and one is for last place.
+// The joke is on the points, never on the person.
+const LAST_PLACE = [
+  ['Late check-out', 'Finished last. Clearly enjoying the stay too much to rush.'],
+  ['Do not disturb', 'Finished last. Far too relaxed to chase points.'],
+  ['After you, please', 'Finished last. Held the door open for everyone else.'],
+  ['Fully booked', 'Finished last. There were no points left at check-in.'],
+];
 export const REACTIONS = ['👏', '😂', '🔥', '😱', '❤️', '🤔'];
 
 const tidy = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -178,7 +187,7 @@ export class Game {
       prevRank: 0,
       worstRank: 0,
       climb: 0,
-      stats: { right: 0, peopleRight: 0, fooled: 0, reactions: 0, bestMs: null },
+      stats: { right: 0, peopleRight: 0, fooled: 0, reactions: 0, answered: 0, bestStreak: 0, bestMs: null, leastLeft: null },
       lastReaction: 0,
     };
     const picture = cleanPhoto(photo);
@@ -322,6 +331,7 @@ export class Game {
     if (!Number.isInteger(choice) || !this.question.options[choice]) return;
     if (this.hinted.has(player.id) && this.removed.includes(choice)) return;
     this.answers.set(player.id, { choice, ms: this.now() - this.opened });
+    player.stats.answered++;
     this.changed();
     this.closeIfAllIn();
   }
@@ -357,8 +367,11 @@ export class Game {
       }
       p.streak++;
       p.stats.right++;
+      p.stats.bestStreak = Math.max(p.stats.bestStreak, p.streak);
       if (q.type === 'people') p.stats.peopleRight++;
       p.stats.bestMs = Math.min(p.stats.bestMs ?? Infinity, a.ms);
+      const left = q.seconds * 1000 - a.ms;
+      if (left <= CLOSE_MS) p.stats.leastLeft = Math.min(p.stats.leastLeft ?? Infinity, left);
       const speed = Math.max(0, 1 - a.ms / (q.seconds * 1000));
       const points = 500 + Math.round(500 * speed) + Math.min(p.streak - 1, 3) * 100;
       this.addPoints(p, this.hinted.has(p.id) ? Math.round(points / 2) : points);
@@ -423,15 +436,38 @@ export class Game {
     const s = (n) => (n === 1 ? '' : 's');
     const list = [
       ['Fastest finger', top((p) => (p.stats.bestMs === null ? 0 : 1 / Math.max(1, p.stats.bestMs))), (v) => `Right in ${(1 / v / 1000).toFixed(1)} s`],
+      ['Longest streak', top((p) => (p.stats.bestStreak > 1 ? p.stats.bestStreak : 0)), (v) => `${v} right in a row`],
+      ['Biggest comeback', top((p) => p.climb), (v) => `Climbed ${v} place${s(v)}`],
       ['Best poker face', top((p) => p.stats.fooled), (v) => `Fooled ${v} colleague${s(v)}`],
       ['Knows everyone', top((p) => p.stats.peopleRight), (v) => `${v} right about people`],
-      ['Biggest comeback', top((p) => p.climb), (v) => `Climbed ${v} place${s(v)}`],
+      ['Cutting it close', top((p) => (p.stats.leastLeft === null ? 0 : 1 / Math.max(1, p.stats.leastLeft))), (v) => `Right with ${(1 / v / 1000).toFixed(1)} s left`],
       ['Loudest in the room', top((p) => p.stats.reactions), (v) => `${v} reaction${s(v)}`],
-    ];
-    // An award shared by half the room is not an award.
-    return list
+    ]
+      // An award shared by half the room is not an award.
       .filter(([, t]) => t && t.winners.length <= 2)
-      .map(([title, t, detail]) => ({ title, detail: detail(t.value), winners: t.winners.map(({ name, avatar }) => ({ name, avatar })) }));
+      .map(([title, t, detail]) => ({ title, detail: detail(t.value), winners: t.winners }));
+
+    const last = this.lastPlace();
+    // Awards that bring in someone new are kept first, so one strong player does not fill the screen.
+    const named = new Set(last?.winners);
+    const fresh = list.filter(({ winners }) => {
+      const isNew = winners.some((p) => !named.has(p));
+      winners.forEach((p) => named.add(p));
+      return isNew;
+    });
+    const kept = new Set([...new Set([...fresh, ...list])].slice(0, MAX_AWARDS));
+    return [...list.filter((a) => kept.has(a)), ...(last ? [last] : [])]
+      .map((a) => ({ ...a, winners: a.winners.map(({ id, name, avatar }) => ({ id, name, avatar })) }));
+  }
+
+  /** A warm joke for whoever finished last. Someone who never answered was not really playing, so they are passed over. */
+  lastPlace() {
+    const played = this.ranked().filter((p) => p.stats.answered);
+    const worst = played.at(-1)?.score;
+    const winners = played.filter((p) => p.score === worst);
+    if (!winners.length || winners.length === played.length || winners.length > 3) return null;
+    const [title, detail] = LAST_PLACE[this.rand(LAST_PLACE.length)];
+    return { title, detail, winners, last: true };
   }
 
   changed() {
@@ -534,6 +570,7 @@ export class Game {
       },
       players: this.players.size,
       team: team && { ...place(team), color: team.color },
+      awards: this.phase === 'end' ? this.awards.filter((a) => a.winners.some((w) => w.id === p.id)).map(({ title, detail }) => ({ title, detail })) : undefined,
       results: this.phase === 'end' ? this.ranked().map(place) : undefined,
       teamResults: this.phase === 'end' && this.teams ? this.rankedTeams().map(place) : undefined,
     };

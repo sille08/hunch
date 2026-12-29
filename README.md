@@ -20,7 +20,7 @@ Quizzes are saved in the host's browser. To move one to another computer or keep
 
 ### Final results
 
-When a game ends, the big screen shows the winners and awards. **Full results** lists everyone's place, points and right answers, and each phone shows the full ranking too.
+When a game ends, the big screen shows the winners. **Fun awards** then notices more people, such as the fastest finger, the longest streak and the biggest comeback, and ends with a friendly joke for last place. Each winner also sees their award on their phone. **Full results** lists everyone's place, points and right answers, and each phone shows the full ranking too.
 
 ### Teams
 

@@ -18,7 +18,7 @@ let seen = new Set();
 let ticker;
 let net;
 let unsaved = false;
-let fullResults = false; // which of the two end screens is showing
+let endScreen = 'podium'; // or 'awards' or 'results'
 let celebrated = false;
 addEventListener('beforeunload', (e) => unsaved && e.preventDefault());
 
@@ -320,7 +320,8 @@ function live(source) {
       if (m.type === 'hosting') {
         room = m;
         shown = '';
-        fullResults = celebrated = false;
+        endScreen = 'podium';
+        celebrated = false;
       } else if (m.type === 'state') {
         state = m;
         draw();
@@ -433,20 +434,31 @@ const VIEWS = {
       bar(next(state.last ? 'Show the winners' : 'Next question')));
   },
   end() {
-    if (fullResults) return results();
+    if (endScreen === 'results') return results();
+    if (endScreen === 'awards') return awards();
     const { teams } = state;
     const podium = (teams ?? state.players).slice(0, 3);
     const winners = (teams ?? podium).filter((p) => p.rank === 1).map((p) => p.name);
     show('stage end',
+      h('h1', {}, podium[0] ? `${winners.join(' and ')} win${winners.length > 1 ? '' : 's'}!` : 'That’s all'),
       h('section', { class: 'podium' }, podium.map((p, i) => h('div', { class: `place p${i + 1}` },
         i === 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : '', teams ? h('div', { class: 'crew' }, p.best.map((m) => avatar(m.avatar))) : avatar(p.avatar), h('div', { class: teams && `t${p.color}` }, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), h('span', {}, fmt(p.score)))))),
-      h('section', { class: 'awards' }, h('h1', {}, podium[0] ? `${winners.join(' and ')} win${winners.length > 1 ? '' : 's'}!` : 'That’s all'),
-        state.awards.length > 0 && h('ul', {}, state.awards.map((a) => h('li', {}, a.winners.map((w) => avatar(w.avatar)), h('div', {}, h('h2', {}, a.title), h('p', { dir: 'auto' }, `${a.winners.map((w) => w.name).join(' and ')}. ${a.detail}`)))))),
-      bar(switchResults('Full results')));
+      bar(state.awards.length ? go('awards', 'Fun awards') : go('results', 'Full results')));
     if (!celebrated) sound('win');
     celebrated = true;
   },
 };
+
+/** The awards arrive one at a time, and the one for last place comes at the end. */
+function awards() {
+  const names = (a) => new Intl.ListFormat('en').format(a.winners.map((w) => w.name));
+  show('stage awards', h('h1', {}, 'And the awards go to…'),
+    h('ul', { class: `n${state.awards.length}` }, state.awards.map((a, i) => h('li', { class: a.last && 'last', style: `animation-delay:${0.3 + i * 0.7}s` },
+      h('div', { class: 'faces' }, a.winners.map((w) => avatar(w.avatar))),
+      h('h2', {}, a.title), h('strong', { dir: 'auto' }, names(a)), h('p', {}, a.detail)))),
+    bar(go('results', 'Full results')));
+  sound('reveal');
+}
 
 function teamBoard() {
   const best = Math.max(1, state.teams[0]?.score ?? 1);
@@ -459,7 +471,7 @@ function teamBoard() {
     bar(next(state.last ? 'Show the winners' : 'Next question')));
 }
 
-const switchResults = (label) => h('button', { type: 'button', id: 'next', class: 'go', onclick: () => ((fullResults = !fullResults), VIEWS.end()) }, label);
+const go = (screen, label) => h('button', { type: 'button', id: 'next', class: 'go', onclick: () => ((endScreen = screen), VIEWS.end()) }, label);
 
 /** Everyone's place. Up to 40 players fit at once; the list scrolls inside itself beyond that. */
 function results() {
@@ -471,7 +483,7 @@ function results() {
     h('ol', { tabindex: '0', 'aria-label': 'Final results', style: `--columns:${columns};--rows:${Math.ceil(players.length / columns)}` }, players.map((p) =>
       h('li', { class: p.rank === 1 ? 'first' : '' }, h('b', {}, p.rank), avatar(p.avatar), h('strong', { dir: 'auto' }, p.name, teams && h('small', {}, teamName(p))),
         h('span', {}, h('b', {}, fmt(p.score)), h('small', {}, `${p.right} right`))))),
-    bar(switchResults('Show the winners')));
+    bar(go('podium', 'Show the winners')));
 }
 
 const picture = (q) => (q.picture ? h('img', { class: 'picture', src: q.picture, alt: 'Picture for this question' }) : null);

@@ -284,6 +284,7 @@ function play() {
     const standings = (list, id) => h('ol', { class: 'standings' }, list.map((p) => h('li', { class: p.id === id ? 'me' : '' }, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), h('span', {}, fmt(p.score)))));
     card(`finished ${rank === 1 ? 'right' : ''}`, `${team ? 'Your team' : 'You'} ${rank === 1 ? 'won!' : `finished ${ordinal(rank)}`}`,
       team ? `You came ${ordinal(mine.rank)} of ${state.players} with ${fmt(mine.score)} points` : `${fmt(mine.score)} points`,
+      state.awards.map((a) => h('div', { class: 'my-award' }, h('small', {}, 'Your award'), h('h2', {}, a.title), h('p', {}, a.detail))),
       team && [h('h2', {}, 'Teams'), standings(state.teamResults, team.id)],
       h('h2', {}, team ? 'Players' : 'Final results'), standings(state.results, mine.id),
       h('button', { type: 'button', class: 'quiet', onclick: () => (keepSession(null), (location.href = './')) }, 'Leave the game'));
