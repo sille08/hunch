@@ -45,6 +45,9 @@ export function shape(i) {
   return span;
 }
 
+/** A player's real name, for the final scoreboard. Left out when it is the same as the screen name. */
+export const realName = (p) => (p.realName !== p.name && p.realName) || '';
+
 export const fmt = (n) => n.toLocaleString('en');
 export const ordinal = (n) => {
   const tens = n % 100;

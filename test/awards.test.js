@@ -10,7 +10,7 @@ function play(t, names, rounds, teams = null) {
   const clock = { t: 1000 };
   const g = new Game(cleanQuiz({ title: 'T', questions: rounds.map((_, i) => ask(`Q${i}`)) }), { teams, now: () => clock.t, rand: () => 0 });
   t.after(() => g.destroy());
-  const players = names.map((name, i) => g.join({ name, team: teams && i % teams.length }));
+  const players = names.map((name, i) => g.join({ realName: 'Real Person', name, team: teams && i % teams.length }));
   g.next(g.step);
   for (const round of rounds) {
     g.openQuestion();

@@ -20,7 +20,7 @@ function setup(t, q, names) {
   const clock = { t: 1000 };
   const g = new Game(q, { now: () => clock.t });
   t.after(() => g.destroy());
-  const players = names.map(([name, answer]) => g.join({ name, about: { id: 0, answer } }));
+  const players = names.map(([name, answer]) => g.join({ realName: 'Real Person', name, about: { id: 0, answer } }));
   return { g, clock, players };
 }
 
@@ -152,27 +152,27 @@ test('a reloaded host picks the game up where it was', (t) => {
 
 test('names are unique, and bad avatar data falls back to defaults', (t) => {
   const { g } = setup(t, quiz(), [['Ana']]);
-  assert.throws(() => g.join({ name: ' ana ' }), /already uses/);
-  assert.throws(() => g.join({ name: '  ' }), /name first/);
-  assert.equal(g.join({ name: 'X', avatar: { color: '"><script>' } }).avatar.color, 0);
+  assert.throws(() => g.join({ realName: 'Real Person', name: ' ana ' }), /already uses/);
+  assert.throws(() => g.join({ realName: 'Real Person', name: '  ' }), /screen name first/);
+  assert.equal(g.join({ realName: 'Real Person', name: 'X', avatar: { color: '"><script>' } }).avatar.color, 0);
 });
 
 const JPEG = `data:image/jpeg;base64,/9j/${'A'.repeat(40)}`;
 
 test('only small JPEG photos are accepted, and anything else leaves the drawn character', (t) => {
   const { g } = setup(t, quiz(), []);
-  const good = g.join({ name: 'Ana', photo: JPEG });
+  const good = g.join({ realName: 'Real Person', name: 'Ana', photo: JPEG });
   assert.equal(good.avatar.photo, good.id);
   assert.equal(g.photos.get(good.id), JPEG);
   const bad = ['https://example.com/a.jpg', 'data:image/svg+xml;base64,PHN2Zz4=', `${JPEG}"><script>`, JPEG + 'A'.repeat(20_000), { length: 1 }, null];
-  bad.forEach((photo, i) => assert.equal(g.join({ name: `Bad ${i}`, photo, avatar: { photo: good.id } }).avatar.photo, undefined));
+  bad.forEach((photo, i) => assert.equal(g.join({ realName: 'Real Person', name: `Bad ${i}`, photo, avatar: { photo: good.id } }).avatar.photo, undefined));
   assert.equal(g.photos.size, 1);
 });
 
 test('phones only get photos already on their screen, and photos survive a reload', (t) => {
   const { g } = setup(t, quiz({ questions: [], peopleRounds: 1 }), []);
-  const ana = g.join({ name: 'Ana', about: { id: 0, answer: 'baker' }, photo: JPEG });
-  const ben = g.join({ name: 'Ben' });
+  const ana = g.join({ realName: 'Real Person', name: 'Ana', about: { id: 0, answer: 'baker' }, photo: JPEG });
+  const ben = g.join({ realName: 'Real Person', name: 'Ben' });
   const ids = (game) => game.photosFor(game.playerView(ben)).map((p) => p.id);
   assert.ok(!JSON.stringify(g.playerView(ana)).includes(JPEG), 'views carry an id, not the picture');
   g.next('lobby:-1');
@@ -186,8 +186,8 @@ test('phones only get photos already on their screen, and photos survive a reloa
 
 test('removing a player also removes their photo from questions that mention them', (t) => {
   const { g } = setup(t, quiz({ questions: [], peopleRounds: 1 }), []);
-  g.join({ name: 'Ana', about: { id: 0, answer: 'baker' } });
-  const ben = g.join({ name: 'Ben', photo: JPEG });
+  g.join({ realName: 'Real Person', name: 'Ana', about: { id: 0, answer: 'baker' } });
+  const ben = g.join({ realName: 'Real Person', name: 'Ben', photo: JPEG });
   g.next('lobby:-1');
   g.openQuestion();
   assert.ok(g.hostView().question.options.some((o) => o.avatar.photo));
@@ -306,7 +306,7 @@ test('players get different questions about themselves, the quiz’s own ones fi
 test('a question is shared only when all have been given out, and one from someone who left goes first', (t) => {
   const { g } = setup(t, quiz(), []);
   const [first, ...rest] = g.pool.map(() => g.deal()); // The first person leaves without joining.
-  rest.forEach((ask, i) => g.join({ name: `P${i}`, about: { id: ask.id, answer: 'x' } }));
+  rest.forEach((ask, i) => g.join({ realName: 'Real Person', name: `P${i}`, about: { id: ask.id, answer: 'x' } }));
   assert.equal(g.deal().text, first.text);
   assert.equal(Game.restore(JSON.parse(JSON.stringify(g.snapshot())), {}).pool[first.id].dealt, 2, 'survives a reload');
 });
@@ -321,7 +321,7 @@ test('nobody is asked when the host turns it off, or after the start', (t) => {
 
 test('what a phone sends about its player is checked', (t) => {
   const { g } = setup(t, quiz(), []);
-  const about = (about, i) => g.join({ name: `P${i}`, about }).about;
+  const about = (about, i) => g.join({ realName: 'Real Person', name: `P${i}`, about }).about;
   assert.deepEqual([null, 'x', { id: 999, answer: 'x' }, { id: '__proto__', answer: 'x' }, { id: 0, answer: `  ${'y'.repeat(80)}` }].map(about), [null, null, null, null, { question: 'First job?', answer: 'y'.repeat(50) }]);
 });
 
@@ -329,7 +329,7 @@ test('the host’s report names who said what, and no screen carries it', (t) =>
   const { g, players } = setup(t, quiz(), [['Ana', 'zookeeper'], ['Ben', '']]);
   assert.equal(g.report(), null, 'not before the game starts');
   g.next(g.step);
-  g.join({ name: 'Cat' });
+  g.join({ realName: 'Real Person', name: 'Cat' });
   const back = Game.restore(JSON.parse(JSON.stringify(g.snapshot())), {});
   t.after(() => back.destroy());
   assert.equal(JSON.stringify(back.report()), JSON.stringify(g.report()));
@@ -342,8 +342,8 @@ test('the host sets one time for every question, and when the hint opens', (t) =
     const clock = { t: 1000 };
     const g = new Game(hintQuiz(q), { timing, now: () => clock.t });
     t.after(() => g.destroy());
-    const a = g.join({ name: 'Ana', about: { id: 0, answer: 'Baker' } });
-    g.join({ name: 'Ben' });
+    const a = g.join({ realName: 'Real Person', name: 'Ana', about: { id: 0, answer: 'Baker' } });
+    g.join({ realName: 'Real Person', name: 'Ben' });
     g.next(g.step);
     g.openQuestion();
     return { g, a, clock };

@@ -9,6 +9,7 @@ export const INTRO_MS = 3500;
 export const PEOPLE_SECONDS = 30;
 export const MAX_PLAYERS = 100;
 export const MAX_TEAMS = 6;
+export const REAL_NAME_MAX = 24; // Everyone's final results must fit in one message to a phone.
 const CLOSE_MS = 5000; // A right answer this near the end counts as cutting it close.
 const MAX_AWARDS = 5; // Six cards fit the big screen, and one is for last place.
 // The joke is on the points, never on the person.
@@ -180,19 +181,22 @@ export class Game {
     return { id: best.id, text: best.q.text };
   }
 
-  join({ name, avatar, photo, phrase, about, team }) {
+  join({ name, realName, avatar, photo, phrase, about, team }) {
     if (this.phase === 'end') throw new Error('This game has finished.');
     if (this.players.size >= MAX_PLAYERS) throw new Error('This game is full.');
     const clean = tidy(name, 16);
-    if (!clean) throw new Error('Type your name first.');
+    const real = tidy(realName, REAL_NAME_MAX);
+    if (!real) throw new Error('Type your real name first.');
+    if (!clean) throw new Error('Choose a screen name first.');
     for (const p of this.players.values()) {
-      if (p.name.toLocaleLowerCase() === clean.toLocaleLowerCase()) throw new Error('Someone here already uses that name.');
+      if (p.name.toLocaleLowerCase() === clean.toLocaleLowerCase()) throw new Error('Someone here already uses that screen name.');
     }
     if (this.teams && !(Number.isInteger(team) && this.teams[team])) throw new Error('Pick a team first.');
     const player = {
       id: randomUUID().slice(0, 8),
       token: randomUUID(),
-      name: clean,
+      name: clean, // the screen name, which everyone sees
+      realName: real, // for the final scoreboard and the host's email only
       avatar: cleanAvatar(avatar),
       phrase: tidy(phrase, 40),
       about: Number.isInteger(about?.id) && this.pool[about.id] ? { question: this.pool[about.id].text, answer: tidy(about.answer, 50) } : null,
@@ -514,10 +518,10 @@ export class Game {
     clearTimeout(this.hintTimer);
   }
 
-  /** What players said about themselves, with their names. Only for the host's email, never for a screen. */
+  /** What players said about themselves, with their real and screen names. Only for the host's email, never for a screen. */
   report() {
     if (!this.started) return null;
-    const players = [...this.players.values()].map(({ name, team, about }) => ({ name, team: this.teams?.[team]?.name, question: about?.question, answer: about?.answer }));
+    const players = [...this.players.values()].map(({ name, realName, team, about }) => ({ name, realName, team: this.teams?.[team]?.name, question: about?.question, answer: about?.answer }));
     return players.some((p) => p.answer) ? { id: this.id, title: this.quiz.title, when: this.started, players } : null;
   }
 
@@ -578,6 +582,7 @@ export class Game {
       id: p.id, name: p.name, avatar: p.avatar, phrase: p.phrase, connected: p.connected, team: p.team,
       score: p.score, rank: p.rank, prevRank: p.prevRank, streak: p.streak, gain: this.gains?.get(p.id) ?? 0,
       right: this.phase === 'end' ? p.stats.right : undefined,
+      realName: this.phase === 'end' ? p.realName : undefined,
     });
     const players = this.phase === 'lobby' ? [...this.players.values()] : this.ranked();
     const base = this.base();
@@ -614,8 +619,9 @@ export class Game {
       players: this.players.size,
       team: team && { ...place(team), color: team.color },
       awards: this.phase === 'end' ? this.awards.filter((a) => a.winners.some((w) => w.id === p.id)).map(({ title, detail }) => ({ title, detail })) : undefined,
-      results: this.phase === 'end' ? this.ranked().map(place) : undefined,
-      teamResults: this.phase === 'end' && this.teams ? this.rankedTeams().map(place) : undefined,
+      // No ids here: with 100 players this list only just fits in one message.
+      results: this.phase === 'end' ? this.ranked().map((o) => ({ name: o.name, realName: o.realName, score: o.score, rank: o.rank, me: o === p || undefined })) : undefined,
+      teamResults: this.phase === 'end' && this.teams ? this.rankedTeams().map((t) => ({ ...place(t), me: t === team || undefined })) : undefined,
     };
   }
 }

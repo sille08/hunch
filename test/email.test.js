@@ -12,6 +12,12 @@ test('the email says who answered what, who skipped and who came late', () => {
   assert.match(text, /Did not answer: Ben\n\nJoined too late to be asked: Cat$/);
 });
 
+test('the email gives real names beside screen names', () => {
+  const text = answersText(report(0, [{ name: 'Coconut', realName: 'Aisha Ali', team: 'Spa', question: 'Q?', answer: 'A' }, { name: 'Ben', realName: 'Ben', question: 'Q?', answer: '' }]));
+  assert.match(text, /\nAisha Ali, playing as Coconut \(Spa\)\nQ\?/);
+  assert.match(text, /Did not answer: Ben$/);
+});
+
 test('names and answers cannot change the email link', () => {
   const link = answersLink(report(0, [{ name: '&bcc=x@y.zz', question: 'Q?', answer: '&cc=a@b.cc' }]));
   assert.deepEqual([...new URL(link).searchParams.keys()], ['subject', 'body']);

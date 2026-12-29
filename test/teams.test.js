@@ -9,7 +9,7 @@ const ask = (text) => ({ text, seconds: 10, options: [{ text: 'yes', correct: tr
 function setup(t) {
   const g = new Game(cleanQuiz({ title: 'T', questions: [ask('Q1'), ask('Q2')] }), { teams: TEAMS, now: () => 1000 });
   t.after(() => g.destroy());
-  const [ana, ben, cat] = [['Ana', 0], ['Ben', 0], ['Cat', 1]].map(([name, team]) => g.join({ name, team }));
+  const [ana, ben, cat] = [['Ana', 0], ['Ben', 0], ['Cat', 1]].map(([name, team]) => g.join({ realName: 'Real Person', name, team }));
   g.next(g.step);
   g.openQuestion();
   return { g, ana, ben, cat };
@@ -48,9 +48,9 @@ test('team scores survive a reload, and phones get every team’s result only at
 
 test('a team must be one of the host’s, and individual games have none', (t) => {
   const { g } = setup(t);
-  for (const team of [undefined, 3, -1, '0', 'length', 0.5]) assert.throws(() => g.join({ name: 'Dan', team }), /Pick a team/);
+  for (const team of [undefined, 3, -1, '0', 'length', 0.5]) assert.throws(() => g.join({ realName: 'Real Person', name: 'Dan', team }), /Pick a team/);
   const solo = new Game(cleanQuiz({ title: 'T', questions: [ask('Q')] }));
-  const ana = solo.join({ name: 'Ana', team: 1 });
+  const ana = solo.join({ realName: 'Real Person', name: 'Ana', team: 1 });
   assert.equal(ana.team, null);
   assert.equal(solo.hostView().teams, null);
   assert.equal(solo.playerView(ana).team, undefined);

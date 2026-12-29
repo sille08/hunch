@@ -30,11 +30,15 @@ The host's computer plays music while people join, think and celebrate, so conne
 
 When a game ends, the big screen shows the winners. **Fun awards** then notices more people, such as the fastest finger, the longest streak and the biggest comeback, and ends with a friendly joke for last place. Each winner also sees their award on their phone. **Full results** lists everyone's place, points and right answers, and each phone shows the full ranking too.
 
+### Real names and screen names
+
+Players type both when they join. Everyone sees only screen names during the game. Real names appear at the end, beside the screen names, on the podium and in the full results on the big screen and phones. The answers email has both.
+
 ### Questions about the players
 
 Each player gets one question about themselves when they join, such as "What was your first ever job?". Nobody shares a question until they have all been given out. Your quiz's own questions go first (up to 30, under **About the players** in the editor or on the Quiz tab of the sheet), then the game uses its own list. The answers become "Who said this?" questions during the game. To play without them, untick **Ask players about themselves** before opening the game.
 
-To get the answers by email after every game, with the name of each player, open **Answers email** on the host page and follow the steps once. A small script in your own Google account sends them, and only to you. Its address stays in that browser. If an email fails, the host page offers to try again. A game you end early sends its answers too.
+To get the answers by email after every game, with the real and screen name of each player, open **Answers email** on the host page and follow the steps once. A small script in your own Google account sends them, and only to you. Its address stays in that browser. If an email fails, the host page offers to try again. A game you end early sends its answers too.
 
 Without that setup, **Email the answers** at the end of a game opens your mail app with the email already written. The join page tells players that the host gets their answers.
 

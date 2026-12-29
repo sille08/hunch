@@ -4,7 +4,7 @@ import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
 import { shrinkPicture } from './photo.js';
 import { MAX_PROMPTS, PEOPLE_ROUNDS, usualSeconds } from './quiz.js';
 import { openRoom, savedRoom } from './room.js';
-import { addPhoto, avatar, fmt, h, shape } from './shared.js';
+import { addPhoto, avatar, fmt, h, realName, shape } from './shared.js';
 import { changeSound, hurryMusic, music, sound, soundLabel } from './sound.js';
 import { deleteQuiz, exportQuiz, importQuiz, listQuizzes, loadQuiz, saveQuiz } from './store.js';
 import { revealSounds } from './tunes.js';
@@ -576,7 +576,7 @@ const VIEWS = {
     show('stage end',
       h('h1', {}, podium[0] ? `${winners.join(' and ')} win${winners.length > 1 ? '' : 's'}!` : 'That’s all'),
       h('section', { class: 'podium' }, podium.map((p, i) => h('div', { class: `place p${i + 1}` },
-        i === 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : '', teams ? h('div', { class: 'crew' }, p.best.map((m) => avatar(m.avatar))) : avatar(p.avatar), h('div', { class: teams && `t${p.color}` }, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), h('span', {}, fmt(p.score)))))),
+        i === 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : '', teams ? h('div', { class: 'crew' }, p.best.map((m) => avatar(m.avatar))) : avatar(p.avatar), h('div', { class: teams && `t${p.color}` }, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), realName(p) && h('em', { dir: 'auto' }, realName(p)), h('span', {}, fmt(p.score)))))),
       bar(emailButton(), state.awards.length ? go('awards', 'Fun awards') : go('results', 'Full results')));
     if (celebrated) return;
     celebrated = true;
@@ -612,12 +612,14 @@ const go = (screen, label) => h('button', { type: 'button', id: 'next', class: '
 /** Everyone's place. Up to 40 players fit at once; the list scrolls inside itself beyond that. */
 function results() {
   const { players, teams } = state;
-  const teamName = (p) => teams?.find((t) => t.id === p.team)?.name;
+  const teamOf = (p) => teams?.find((t) => t.id === p.team);
   const columns = Math.min(4, Math.max(1, Math.ceil(players.length / 10)));
-  show('stage results', h('div', { class: 'results-top' }, h('h1', {}, 'Final results'),
+  // Two names fill a narrow column, so there the team shows as a colour, explained by the list at the top.
+  const under = (p) => [realName(p), columns < 3 && teamOf(p)?.name].filter(Boolean).join(', ');
+  show(`stage results${columns > 3 ? ' tight' : ''}`, h('div', { class: 'results-top' }, h('h1', {}, 'Final results'),
     teams && h('ul', { class: 'team-scores' }, teams.map((t) => h('li', { class: `team t${t.color}`, dir: 'auto' }, `${t.rank}. ${t.name}: ${fmt(t.score)}`)))),
     h('ol', { tabindex: '0', 'aria-label': 'Final results', style: `--columns:${columns};--rows:${Math.ceil(players.length / columns)}` }, players.map((p) =>
-      h('li', { class: p.rank === 1 ? 'first' : '' }, h('b', {}, p.rank), avatar(p.avatar), h('strong', { dir: 'auto' }, p.name, teams && h('small', {}, teamName(p))),
+      h('li', { class: p.rank === 1 ? 'first' : '' }, h('b', !teams ? {} : { class: `t${teamOf(p).color}`, title: teamOf(p).name }, p.rank), avatar(p.avatar), h('strong', { dir: 'auto' }, p.name, under(p) && h('small', { dir: 'auto' }, under(p))),
         h('span', {}, h('b', {}, fmt(p.score)), h('small', {}, `${p.right} right`))))),
     bar(emailButton(), go('podium', 'Show the winners')));
 }
