@@ -19,7 +19,6 @@ const LAST_PLACE = [
   ['After you, please', 'Finished last. Held the door open for everyone else.'],
   ['Fully booked', 'Finished last. There were no points left at check-in.'],
 ];
-export const REACTIONS = ['👏', '😂', '🔥', '😱', '❤️', '🤔'];
 
 const tidy = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const same = (v) => v.toLocaleLowerCase().replace(/[\p{P}\p{S}\s]+/gu, '') || v;
@@ -126,8 +125,8 @@ export function interleave(main, extra) {
 }
 
 export class Game {
-  constructor(quiz, { teams = null, askAbout = true, timing, onChange = () => {}, onReaction = () => {}, now = Date.now, rand = randomInt } = {}) {
-    Object.assign(this, { quiz, onChange, onReaction, now, rand });
+  constructor(quiz, { teams = null, askAbout = true, timing, onChange = () => {}, now = Date.now, rand = randomInt } = {}) {
+    Object.assign(this, { quiz, onChange, now, rand });
     // Null when everyone plays for themselves.
     this.teams = teams && cleanTeams(teams).map((t, id) => ({ id, ...t, score: 0, gain: 0, rank: 0, prevRank: 0 }));
     this.timing = cleanTiming(timing);
@@ -208,8 +207,7 @@ export class Game {
       prevRank: 0,
       worstRank: 0,
       climb: 0,
-      stats: { right: 0, peopleRight: 0, fooled: 0, reactions: 0, answered: 0, bestStreak: 0, bestMs: null, leastLeft: null },
-      lastReaction: 0,
+      stats: { right: 0, peopleRight: 0, fooled: 0, answered: 0, bestStreak: 0, bestMs: null, leastLeft: null },
     };
     const picture = cleanPhoto(photo);
     if (picture) {
@@ -239,13 +237,6 @@ export class Game {
     if (this.question?.subject === id && ['intro', 'question'].includes(this.phase)) return this.nextQuestion();
     this.changed();
     this.closeIfAllIn();
-  }
-
-  react(player, emoji) {
-    if (!REACTIONS.includes(emoji) || this.now() - player.lastReaction < 250) return;
-    player.lastReaction = this.now();
-    player.stats.reactions++;
-    this.onReaction(player, emoji);
   }
 
   // ---- flow ----
@@ -480,7 +471,6 @@ export class Game {
       ['Best poker face', top((p) => p.stats.fooled), (v) => `Fooled ${v} colleague${s(v)}`],
       ['Knows everyone', top((p) => p.stats.peopleRight), (v) => `${v} right about people`],
       ['Cutting it close', top((p) => (p.stats.leastLeft === null ? 0 : 1 / Math.max(1, p.stats.leastLeft))), (v) => `Right with ${(1 / v / 1000).toFixed(1)} s left`],
-      ['Loudest in the room', top((p) => p.stats.reactions), (v) => `${v} reaction${s(v)}`],
     ]
       // An award shared by half the room is not an award.
       .filter(([, t]) => t && t.winners.length <= 2)

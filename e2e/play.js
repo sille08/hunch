@@ -96,7 +96,7 @@ try {
   for (const name of ['Layla', 'Omar']) {
     const p = await page(name, 375, 667, true); phones.push(p);
     await p.goto(`${base}?code=${code}`); await until(p, () => document.querySelector('#name')); if (name === 'Layla') await shot(p, 'theme-phone-maker');
-    await p.type('#real-name', `${name} Hassan`); await p.type('#name', name); await click(p, 'Join'); await until(p, () => document.querySelector('.reactions'));
+    await p.type('#real-name', `${name} Hassan`); await p.type('#name', name); await click(p, 'Join'); await until(p, () => document.querySelector('.card-main'));
   }
   const [a, b] = phones;
   check(await page1(a) === '#a5dcf5', 'phones start with the host’s color');
@@ -108,7 +108,7 @@ try {
   await new Promise((r) => setTimeout(r, 300)); await shot(host, 'theme-lobby');
   await click(host, 'Theme'); await upload(host, 'shots/beach.png'); await backdrop(host); await press(host, 'Done'); await until(host, () => !document.querySelector('#themes')); await shot(host, 'theme-photo-lobby');
   check(!(await a.$eval('#backdrop', (e) => e.style.backgroundImage)), 'the host’s photo stays on the big screen');
-  await host.reload(); await until(host, () => document.querySelectorAll('.badge').length === 2); await backdrop(host); await b.reload(); await until(b, () => document.querySelector('.reactions')); await backdrop(b); check(true, 'a reload keeps the photos');
+  await host.reload(); await until(host, () => document.querySelectorAll('.badge').length === 2); await backdrop(host); await b.reload(); await until(b, () => document.querySelector('.card-main')); await backdrop(b); check(true, 'a reload keeps the photos');
   await click(b, 'Theme'); await click(host, 'Start the game'); await until(host, () => document.querySelector('.intro')); await shot(host, 'theme-photo-intro');
   await until(b, () => document.querySelector('.answering')); check(!(await b.$('#themes')), 'the theme choices close when a question starts');
   await until(a, () => document.querySelector('.answering')); await shot(host, 'theme-photo-question'); await shot(b, 'theme-phone-photo-question'); await shot(a, 'theme-phone-night-question');
@@ -139,7 +139,7 @@ try {
     const p = await page(name, 375, 667, true); phones.push(p);
     await p.goto(`${base}?code=${code}`); await until(p, () => document.querySelector('#name')); await click(p, 'Surprise me'); await p.type('#real-name', `${name} Hassan`); await p.type('#name', name); await click(p, 'Next');
     await until(p, () => document.querySelector('.teams')); if (phones.length === 1) await shot(p, 'phone-teams');
-    await click(p, team); await until(p, () => document.querySelector('.reactions'));
+    await click(p, team); await until(p, () => document.querySelector('.card-main'));
   }
   await until(host, () => document.querySelectorAll('.chip').length === 3); await new Promise((r) => setTimeout(r, 500)); await shot(host, 'teams-lobby'); await shot(phones[0], 'phone-teams-lobby');
   check((await host.$$eval('.crew-list', (l) => l.map((x) => x.querySelectorAll('.chip').length))).join() === '2,1,0', 'players are listed under their team');
@@ -206,15 +206,14 @@ try {
     await click(p, 'Next'); await until(p, () => document.querySelector('#about'));
     asked.push(await p.$eval('label[for=about]', (l) => l.textContent)); await p.type('#about', about);
     if (i === 0) await shot(p, 'about');
-    await click(p, 'I’m in'); await until(p, () => document.querySelector('.reactions'));
+    await click(p, 'I’m in'); await until(p, () => document.querySelector('.card-main'));
   }
   check(new Set(asked).size === 3, `each player gets a different question (${asked.join(' ')})`);
   await until(host, () => document.querySelectorAll('.badge').length === 3);
   const pictured = (p, where) => until(p, (w) => document.querySelector(`${w} image[href^="data:image/jpeg"]`), where);
   await pictured(host, '.badge'); await pictured(phones[0], '.card-main'); check(true, 'photo shows on the big screen and the phone');
-  await phones[0].evaluate(() => document.querySelector('.reactions button').click());
-  await until(host, () => document.querySelector('#floaters div')); await new Promise((r) => setTimeout(r, 700)); await shot(host, 'lobby');
-  await phones[1].reload(); await until(phones[1], () => document.querySelector('.reactions'));
+  await new Promise((r) => setTimeout(r, 700)); await shot(host, 'lobby');
+  await phones[1].reload(); await until(phones[1], () => document.querySelector('.card-main'));
   check((await host.$$('.badge')).length === 3, 'phone reload keeps the same player');
   await host.reload(); await until(host, () => document.querySelectorAll('.badge').length === 3); await pictured(host, '.badge'); check(true, 'host reload keeps the game and the photo');
 
