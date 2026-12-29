@@ -180,6 +180,7 @@ test('every choice for a person can be drawn, and none looks like another', () =
   for (let i = 0; i < 200; i++) { const a = randomAvatar(); assert.deepEqual(cleanAvatar(a), a); }
 });
 
+const TOPS = PEOPLE_PARTS.find((p) => p.key === 'top');
 test('a man and a woman each get their own choices, and can still reach every other one', () => {
   for (const woman of [false, true]) {
     for (const part of PEOPLE_PARTS.filter((p) => p.names)) {
@@ -191,6 +192,7 @@ test('a man and a woman each get their own choices, and can still reach every ot
     }
     for (let i = 0; i < 300; i++) {
       const a = randomAvatar(woman);
+      assert.doesNotMatch(TOPS.names[a.top], /bikini|swimsuit|crop|mini|no shirt|open shirt/i); // Only for those who choose it.
       assert.equal(isWoman(a), woman);
       for (const part of PEOPLE_PARTS.filter((p) => p.names)) assert.ok(!choicesFor(part, woman).other.includes(a[part.key]), `${part.key} ${a[part.key]}`);
     }
