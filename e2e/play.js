@@ -255,7 +255,7 @@ try {
       await click(p, 'Man'); await click(p, 'Face'); check(await p.$eval('[aria-label="Short beard"]', (b) => b.getAttribute('aria-pressed')) === 'true', 'the man is as he was'); await click(p, 'Woman');
       for (const tab of ['Body', 'Face', 'Hair', 'Hats', 'Tops', 'Bottoms', 'Shoes', 'Glasses', 'Extras', 'Items', 'Tops']) { await click(p, tab); await p.evaluate(() => scrollTo(0, 330)); await shot(p, `person-${tab.toLowerCase()}`); }
       await p.click('[aria-label="Resort uniform"]'); await click(p, 'Hats'); await p.click('[aria-label="Captain’s cap"]');
-      await click(p, 'Creature'); check(await p.$$eval('.tabs:not(.kinds) button', (b) => b.map((x) => x.textContent).join()) === 'Colour,Shape,Eyes,Mouth,Hat', 'a player can be a creature instead'); await shot(p, 'creature');
+      check(await p.$$eval('.kinds button', (b) => b.map((x) => x.textContent).join()) === 'Man,Woman', 'a player is a man or a woman'); await click(p, 'Man');
       await click(p, 'Woman'); await click(p, 'Tops'); check(await p.$eval('[aria-label="Resort uniform"]', (b) => b.getAttribute('aria-pressed')) === 'true', 'going back keeps the person as they were');
     }
     await click(p, 'Next'); await until(p, () => document.querySelector('#about'));

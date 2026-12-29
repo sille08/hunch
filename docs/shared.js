@@ -22,9 +22,16 @@ export function addPhoto(id, data) {
   document.querySelectorAll('.avatar image').forEach((el) => el.dataset.photo === id && el.setAttribute('href', data));
 }
 
-/** `view` picks how much of a person to show. Creatures and photos have only one view. */
+/** Someone whose name is still a secret. The big screen puts a question mark on it. */
+export function mystery() {
+  const span = h('span', { class: 'avatar huge' });
+  span.innerHTML = '<svg viewBox="0 0 100 106" aria-hidden="true"><path d="M50 8Q80 8 80 40 80 62 64 71V76Q92 80 94 106H6Q8 80 36 76V71Q20 62 20 40 20 8 50 8Z"/></svg>';
+  return span;
+}
+
+/** `view` picks how much of a person to show. A photo has only one view. */
 export function avatar(a, cls = '', view = 'bust') {
-  const span = h('span', { class: `avatar ${cls} ${view === 'full' && a.human && !a.photo ? 'full' : ''}` });
+  const span = h('span', { class: `avatar ${cls} ${view === 'full' && !a.photo ? 'full' : ''}` });
   span.innerHTML = a.photo ? frameSVG(a) : avatarSVG(a, view); // Built only from validated numbers.
   if (a.photo) {
     const image = span.querySelector('image');

@@ -489,7 +489,7 @@ export const randomPerson = (woman = Math.random() < 0.5) => {
   return a;
 };
 
-// Which part of the figure to show. The bust has the shape of a creature, so both fit the same places.
+// Which part of the figure to show. The bust has the shape of a photo frame, so both fit the same places.
 const VIEWS = { bust: '21 -13 158 167', full: '0 -14 200 444', face: '50 24 100 106', top: '22 108 156 165', legs: '45 236 110 194', outfit: '-50 108 300 317', upper: '30 66 140 148', carry: '0 90 200 338' };
 
 /** `a` must have been through cleanAvatar. */
