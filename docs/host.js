@@ -530,8 +530,8 @@ const VIEWS = {
     const tick = () => {
       const ms = end - performance.now();
       if (photo) {
-        // Squared, so it clears quickly at first and the last details come slowly. Sized to the picture, so every screen is as hard.
-        const blur = blurAt(q, ms) ** 2 * photo.clientHeight * 0.12;
+        // The power makes it clear a little faster at first, so there is time to answer once it can be recognised. Sized to the picture, so every screen is as hard.
+        const blur = blurAt(q, ms) ** 1.5 * photo.clientHeight * 0.12;
         photo.style.filter = blur ? `blur(${blur.toFixed(1)}px)` : '';
       }
       const left = Math.max(0, Math.ceil(ms / 1000));

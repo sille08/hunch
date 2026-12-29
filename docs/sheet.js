@@ -19,7 +19,7 @@ const HELP = [
   'Seconds: time to answer, from 5 to 120. Empty means 30, or 20 for a poll.',
   'Hint: up to 120 characters. Players can ask for it halfway through the time, for half the points. If empty, the hint takes away wrong answers instead.',
   'Fun fact: shown after the answer, up to 200 characters. You can leave it empty.',
-  'Picture: insert a photo and place it inside the row of its question. Links do not work. It starts blurred and is clear halfway through the time. In a poll it is clear from the start.',
+  'Picture: insert a photo and place it inside the row of its question. Links do not work. It starts blurred and is fully clear when the time runs out. In a poll it is clear from the start.',
   '',
   `Quiz tab: the title, and up to ${MAX_PROMPTS} of your own questions about the players. Each player gets a different one when they join. If yours run out, the game uses its own.`,
   '',
