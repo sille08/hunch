@@ -13,7 +13,7 @@ const LOWERS = ['#2f2d3a', '#26406f', '#c9b48c', '#f1ede4', '#6b6f78', '#5b4030'
 const tone = (hex, by) => `#${[1, 3, 5].map((i) => Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * by)).toString(16).padStart(2, '0')).join('')}`;
 
 // Every drawing carries the same definitions, so it does not matter which copy the browser uses.
-const DEFS = `<defs><linearGradient id="p-lit"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/><stop offset=".62" stop-opacity="0"/><stop offset="1" stop-opacity=".3"/></linearGradient><linearGradient id="p-down" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".45" stop-opacity="0"/><stop offset="1" stop-opacity=".26"/></linearGradient><radialGradient id="p-warm"><stop offset="0" stop-color="#e8483a" stop-opacity=".2"/><stop offset="1" stop-color="#e8483a" stop-opacity="0"/></radialGradient></defs>`;
+const DEFS = `<defs><linearGradient id="p-lit"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/><stop offset=".62" stop-opacity="0"/><stop offset="1" stop-opacity=".3"/></linearGradient><linearGradient id="p-down" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".45" stop-opacity="0"/><stop offset="1" stop-opacity=".26"/></linearGradient><radialGradient id="p-warm"><stop offset="0" stop-color="#e8483a" stop-opacity=".2"/><stop offset="1" stop-color="#e8483a" stop-opacity="0"/></radialGradient><clipPath id="p-low"><path d="M-60 240H260V450H-60Z"/></clipPath></defs>`;
 
 const fill = (d, color, more = '') => `<path d="${d}" fill="${color}" ${more}/>`;
 const line = (d, w = 2.5, color = INK) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -86,6 +86,10 @@ const skirt = ({ w, h }, c, end, wide) => shape(`M${100 - w - 2} 204L${100 - h -
 const panels = (b, c, end = 256) => shape(`M84 129L${110 - b.s} 136Q${102 - b.s} 138 ${102 - b.s} 150Q${flank(b, -1)}L${97 - b.h} ${end}H87Q91 190 84 129Z`, c) + shape(`M116 129L${90 + b.s} 136Q${98 + b.s} 138 ${98 + b.s} 150Q${flank(b, 1)}L${103 + b.h} ${end}H113Q109 190 116 129Z`, c);
 const lapels = (c) => shape('M84 126 73 138 79 158 90 176Q90 148 84 126ZM116 126 127 138 121 158 110 176Q110 148 116 126Z', c);
 
+// Swimwear, drawn like the other clothes: plain shapes that cover well, and no body details.
+const swimTop = (c, b) => shape(`M${106 - b.s} 158Q${112 - b.s} 150 82 146L85 134H90L92 152Q100 160 108 152L110 134H115L118 146Q${88 + b.s} 150 ${94 + b.s} 158L${95 + b.s} 182Q100 192 ${105 - b.s} 182Z`, c);
+const swimBottom = ({ h }, c) => shape(`M${97 - h} 238Q100 246 ${103 + h} 238L${103 + h} 262Q${93 + h} 272 108 284H92Q${107 - h} 272 ${97 - h} 262Z`, c);
+const bare = (b, k, end) => shape(body(b, end), k) + neck(k, 'M86 106V139H114V106Z');
 const TOPS = [
   ['T-shirt', (c, k, b) => tee(b, c) + neck(k) + crease('M83 132Q100 152 117 132', 2, 0.22)],
   ['Football shirt', (c, k, b) => tee(b, c, trim(c)) + line(`M${100 - b.w - 1} 200L${100 - b.h - 1} 250M${100 + b.w + 1} 200L${100 + b.h + 1} 250`, 3, trim(c)) + neck(k) + line('M84.5 130Q90 144 100 150 110 144 115.5 130', 4, trim(c)) + fill('M112 162h12v8q0 6-6 9-6-3-6-9Z', trim(c)) + `<path d="M88 184h9v26M88 184q0 0 0 0M106 184h12l-9 26" fill="none" stroke="${trim(c)}" stroke-width="4.5"/>`],
@@ -135,6 +139,21 @@ const TOPS = [
   ['Thobe', (c, k, b) => long(b, c) + skirt(b, c, 402, 2) + shape(body(b, 236), c) + folds(b) + neck(k) + line('M85 126Q87 142 100 147 113 142 115 126', 5, tone(c, 0.9)) + crease('M96 150V206H104V150M100 262V400', 1.4, 0.3) + buttons(158, 200, '#fff') + crease('M112 168h14v14h-14Z', 1.3, 0.25), 'whole'],
   ['Safari shirt', (c, k, b) => tee(b, c, tone(c, 0.85)) + neck(k, VEE) + crease('M100 162V256', 1.4, 0.3) + buttons(174, 250, tone(c, 0.55), 102.5) + [76, 109].map((x) => shape(`M${x} 170h16v18h-16Z`, tone(c, 0.94)) + shape(`M${x - 1} 168h18v6l-9 4-9-4Z`, tone(c, 0.86))).join('') + line(`M${112 - b.s} 137 82 131M${88 + b.s} 137 118 131`, 4, tone(c, 0.75)) + collar(c)],
   ['Wetsuit', (c, k, b) => { const leg = shape(LEG(b), '#23222b') + crease('M79 322q6 4 12 0', 1.8, 0.5) + line('M80 262 78 340', 4, c); return leg + mirror(leg) + long(b, '#23222b') + shape(body(b, 256), '#23222b') + folds(b) + shape(`M${108 - b.s} 160 86 134Q100 146 114 134L${92 + b.s} 160Q100 184 ${108 - b.s} 160Z`, c) + neck(k, 'M87 106V124Q100 132 113 124V106Z') + line('M86 126Q100 137 114 126', 5) + line('M100 138V206', 1.6, '#b9bcc4'); }, 'whole'],
+  ['Bikini', (c, k, b) => bare(b, k) + swimBottom(b, c) + swimTop(c, b) + line(`M${98 - b.h} 243Q100 251 ${102 + b.h} 243`, 2.6, trim(c)) + line(`M${106 - b.s} 180Q100 190 ${94 + b.s} 180`, 2.6, trim(c)), 'whole'],
+  ['Bikini and sarong', (c, k, b) => bare(b, k) + swimTop(c, b) + line(`M${106 - b.s} 180Q100 190 ${94 + b.s} 180`, 2.6, trim(c)) + skirt(b, trim(c), 356, 1) + [[80, 268], [106, 262], [92, 292], [120, 298], [76, 318], [106, 326], [126, 336], [86, 344]].map(([x, y]) => flower(x, y, 5, c, GOLD)).join('') + shape(`M${98 - b.w} 203Q100 211 ${102 + b.w} 203V213Q100 221 ${98 - b.w} 213Z`, tone(trim(c), 0.9)) + `<g transform="translate(${90 + b.w} 211)">` + shape('M0 0Q-12 -8 -13 2T0 4Q12 10 13 0T0 0ZM-2 3-8 26 0 22 6 27 3 3Z', tone(trim(c), 0.85)) + '</g>', 'whole'],
+  ['Swimsuit', (c, k, b) => bare(b, k) + shape(`M80 132 ${108 - b.s} 156 ${103 - b.s} 175Q${106 - b.s} 191 ${98 - b.w} 205L${97 - b.h} 254V262Q${107 - b.h} 272 92 284H108Q${93 + b.h} 272 ${103 + b.h} 262V254L${102 + b.w} 205Q${94 + b.s} 191 ${97 + b.s} 175L${92 + b.s} 156 120 132H114Q114 160 100 160T86 132Z`, c) + line(`M${105 - b.s} 184Q100 196 ${95 + b.s} 184`, 6, trim(c)) + folds(b), 'whole'],
+  ['Beach cover-up', (c, k, b) => skirt(b, c, 316, 8) + short(b, c) + shape(body(b, 236), c) + folds(b) + neck(k, VEE) + line('M85 128 100 164 115 128', 4, trim(c)) + line(`M100 164 95 184M100 164 105 184`, 2, trim(c)) + dot(95, 186, 2.6, trim(c)) + dot(105, 186, 2.6, trim(c)) + line(`M${92 - b.h} 303Q100 316 ${108 + b.h} 303`, 3, trim(c)) + Array.from({ length: 13 }, (_, i) => line(`M${94 - b.h + i * ((12 + 2 * b.h) / 12)} ${314 + 9 * Math.sin((i * Math.PI) / 12)}v7`, 1.6, trim(c))).join(''), 'whole'],
+  ['Cocktail dress', (c, k, b) => bare(b, k) + skirt(b, c, 322, 5) + shape(`M${103 - b.w} 208L${103 - b.s} 175 ${107 - b.s} 156 78 133H86L90 150Q100 158 110 150L114 133H122L${93 + b.s} 156 ${97 + b.s} 175 ${97 + b.w} 208Q100 214 ${103 - b.w} 208Z`, c) + folds(b) + line(`M${98 - b.w} 208Q100 215 ${102 + b.w} 208`, 7, tone(c, 0.72)) + `<g transform="translate(${104 + b.w - 14} 211)">` + shape('M0 0-11-7-10 7ZM0 0 11-7 10 7ZM-2 2-6 24 1 20 6 24 2 2Z', tone(c, 0.72)) + '</g>', 'whole'],
+  ['Fitted party dress', (c, k, b) => bare(b, k) + skirt(b, c, 312, -2) + shape(`M${103 - b.w} 210L${103 - b.s} 175 ${107 - b.s} 160Q92 158 112 132L${90 + b.s} 137Q${97 + b.s} 142 ${98 + b.s} 150L${97 + b.s} 175Q${94 + b.s} 191 ${97 + b.w} 210Q100 216 ${103 - b.w} 210Z`, c) + crease(`M${102 - b.w} 206Q100 200 ${98 + b.w} 190M${100 - b.w} 220Q100 214 ${102 + b.w} 204M${97 - b.h} 240Q100 232 ${102 + b.w} 220`, 2, 0.18) + Array.from({ length: 30 }, (_, i) => dot(100 + ((i * 41) % 57) - 28, 176 + i * 4.3, 1, '#fff')).join(''), 'whole'],
+  // Over a vest on a woman.
+  ['Open shirt', (c, k, b) => tee(b, b.woman ? trim(c) : k) + neck(k, 'M86 106V139H114V106Z') + (b.woman ? crease('M83 132Q100 152 117 132', 2, 0.22) : '') + short(b, c) + panels(b, c, 260) + shape('M85 125Q74 130 76 138L84 160 92 150Q91 138 85 125ZM115 125Q126 130 124 138L116 160 108 150Q109 138 115 125Z', tone(c, 0.92)) + [[76, 178], [80, 214], [70, 240], [124, 178], [120, 214], [130, 240]].map(([x, y]) => fill(`M${x - 7} ${y + 6}Q${x - 6} ${y - 6} ${x + 7} ${y - 7} ${x + 6} ${y + 5} ${x - 7} ${y + 6}Z`, trim(c), 'opacity=".75"')).join('')],
+  ['Silky evening shirt', (c, k, b) => long(b, c) + shape(body(b, 256), c) + folds(b) + neck(k, 'M86 106V130L100 160 114 130V106Z') + crease('M100 162V258', 1.6, 0.35) + buttons(174, 250, GOLD, 102.5) + `<g fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"><path d="M${112 - b.s} 158Q${110 - b.s} 190 ${106 - b.w} 206M88 176Q86 200 90 222M${88 + b.s} 160Q${84 + b.s} 184 ${94 + b.w} 198"/></g>` + collar(c, 150)],
+  ['Crop top', (c, k, b) => bare(b, k, 246) + short(b, c) + shape(body(b, 206), c) + neck(k) + crease('M83 132Q100 152 117 132', 2, 0.22) + line(`M${99 - b.w} 205Q100 212 ${101 + b.w} 205`, 4, tone(c, 0.8))],
+  ['Sleeveless crop top', (c, k, b) => bare(b, k, 246) + shape(`M80 132 75 134Q76 156 ${106 - b.s} 168L${104 - b.s} 180 ${100 - b.w} 200Q100 208 ${100 + b.w} 200L${96 + b.s} 180 ${94 + b.s} 168Q124 156 125 134L120 132Q116 154 100 154T80 132Z`, c) + line(`M${100 - b.w} 199Q100 207 ${100 + b.w} 199`, 3.4, trim(c))],
+  ['Halter party dress', (c, k, b) => bare(b, k) + skirt(b, c, 306, 7) + shape(`M${103 - b.w} 208L${103 - b.s} 176 ${108 - b.s} 160 86 128H91L100 172 109 128H114L${92 + b.s} 160 ${97 + b.s} 176 ${97 + b.w} 208Q100 214 ${103 - b.w} 208Z`, c) + line(`M${98 - b.w} 208Q100 215 ${102 + b.w} 208`, 6, GOLD) + crease(`M92 218 84 306M108 218 116 306`, 2, 0.16), 'whole'],
+  ['Mini dress', (c, k, b) => bare(b, k) + skirt(b, c, 294, 0) + shape(`M${103 - b.w} 210L${103 - b.s} 175 ${106 - b.s} 158 ${112 - b.s} 156Q100 164 ${88 + b.s} 156L${94 + b.s} 158 ${97 + b.s} 175 ${97 + b.w} 210Q100 216 ${103 - b.w} 210Z`, c) + line(`M${114 - b.s} 158 82 133M${86 + b.s} 158 118 133`, 3, c) + folds(b) + line(`M${98 - b.h} 286Q100 297 ${102 + b.h} 286`, 4, trim(c)), 'whole'],
+  // A woman wears a swim top.
+  ['No shirt', (c, k, b) => bare(b, k, 246) + (b.woman ? swimTop(c, b) : crease(`M${114 - b.s} 174Q${128 - b.s} 184 97 176M${86 + b.s} 174Q${72 + b.s} 184 103 176`, 2, 0.12) + crease('M100 186V222', 1.6, 0.08))],
 ];
 
 // ---- bottoms: `c` is the chosen colour ----
@@ -170,6 +189,10 @@ const BOTTOMS = [
   ['Turned-up chinos', (c, b) => trousers(b, c, 394) + shape('M71 386H98V396H71ZM102 386H129V396H102Z', tone(c, 1.15))],
   ['Football shorts', (c, b) => shorts(b, c, 312) + line(`M${96 - b.h} 262 ${93 - b.h} 308M${104 + b.h} 262 ${107 + b.h} 308`, 4, trim(c)) + line(`M${95 - b.h} 311Q82 317 97 312M103 312Q118 317 ${105 + b.h} 311`, 3, trim(c))],
   ['Feyli', (c, b) => skirt(b, '#1f1c22', 396, 0) + line(`M${96 - b.h} 344Q100 355 ${104 + b.h} 344M${96 - b.h} 366Q100 377 ${104 + b.h} 366`, 7, '#f1ede4') + line(`M${96 - b.h} 355Q100 366 ${104 + b.h} 355`, 5, '#7a4b2a') + crease('M108 256Q112 320 106 398', 2.6, 0.5)],
+  ['Swim trunks', (c, b) => shorts(b, c, 292) + line(`M${96 - b.h} 260 ${94 - b.h} 288M${104 + b.h} 260 ${106 + b.h} 288`, 4, trim(c)) + line('M97 256 94 270M103 256 106 270', 1.8, '#fff')],
+  ['Mini skirt', (c, b) => skirt(b, c, 298, 3)],
+  ['Short shorts', (c, b) => shorts(b, c, 284) + line(`M${97 - b.h} 281Q83 287 98 283M102 283Q117 287 ${103 + b.h} 281`, 3, tone(c, 0.8))],
+  ['Short denim shorts', (c, b) => shorts(b, DENIM, 282) + line(`M${97 - b.h} 281l4 3 5-2 4 4 5-3 5 3 4-3M${103 + b.h} 281l-4 3-5-2-4 4-5-3-5 3-4-3`, 1.6, '#dfe8f4')],
 ];
 
 const both = (one) => one + mirror(one);
@@ -393,6 +416,7 @@ const ITEMS = [
   ['Briefcase', (x) => line(`M${x - 6} 288V280H${x + 6}V288`, 3.4, '#3a2418') + shape(`M${x - 22} 287H${x + 22}V318H${x - 22}Z`, '#6b4327') + shape(`M${x - 22} 287H${x + 22}V300H${x - 22}Z`, '#7d5232') + fill(`M${x - 13} 298h5v5h-5ZM${x + 8} 298h5v5h-5Z`, GOLD)],
   ['Leather watch', (x) => line(`M${x - 6} 248H${x + 5}`, 5, '#5b3420') + ring(x, 248, 4.8, '#1d2f52', 1.4) + line(`M${x} 245.5V248L${x + 2} 249.5`, 0.9, '#fff')],
   ['Football', (x) => ring(x - 1, 294, 14, '#f7f5f2', 1.4) + fill(`M${x - 1} 287l6.500 4.700-2.500 7.600h-8l-2.500-7.600Z`, INK) + line(`M${x - 1} 287V280.500M${x + 5.5} 291.700l6-2M${x + 3} 299.300l4 5.500M${x - 5} 299.300l-4 5.500M${x - 7.5} 291.700l-6-2`, 1.4)],
+  ['Beach towel', (x) => shape(`M${x - 15} 268Q${x} 262 ${x + 13} 268V326H${x - 15}Z`, '#f7f5f2') + [280, 294, 308].map((y) => fill(`M${x - 15} ${y}H${x + 13}v7H${x - 15}Z`, '#24a3a4')).join('') + crease(`M${x - 4} 268V326`, 2, 0.2) + shape(`M${x - 12} 262Q${x} 257 ${x + 10} 262L${x + 8} 271H${x - 11}Z`, '#e4e0d8')],
 ];
 
 const named = (list) => list.map(([name]) => name);
@@ -403,8 +427,8 @@ const FOR_MEN = {
   beard: named(BEARDS).slice(1),
   hair: ['Short hair', 'Side parting', 'Spiky hair', 'Buzz cut', 'Swept-back hair', 'Curly hair', 'Tied-back hair', 'Thinning hair'],
   wear: ['Turban', 'Prayer cap', 'Panama hat', 'Flat cap'],
-  top: ['Suit and tie', 'Waistcoat and bow tie', 'Kurta', 'Linen shirt', 'Shirt and tie', 'Three-piece suit', 'Dinner jacket', 'Basketball vest', 'Thobe', 'Safari shirt'],
-  bottom: ['Cargo shorts', 'Swim shorts', 'Turned-up chinos', 'Football shorts'],
+  top: ['Suit and tie', 'Waistcoat and bow tie', 'Kurta', 'Linen shirt', 'Shirt and tie', 'Three-piece suit', 'Dinner jacket', 'Basketball vest', 'Thobe', 'Safari shirt', 'Open shirt', 'Silky evening shirt', 'No shirt'],
+  bottom: ['Swim trunks', 'Cargo shorts', 'Swim shorts', 'Turned-up chinos', 'Football shorts'],
   shoes: ['Smart shoes', 'Loafers', 'Black smart shoes', 'Football boots'],
   glasses: ['Half-rim glasses'], ear: ['Stud in one ear'], neck: ['Dog tags', 'Wooden beads'], item: ['Briefcase', 'Leather watch', 'Football'],
 };
@@ -412,8 +436,8 @@ const FOR_WOMEN = {
   face: FACES.filter(([, , , , made]) => made).map(([name]) => name),
   hair: ['Long straight hair', 'Long wavy hair', 'Bob', 'Hair in a bun', 'Ponytail', 'Braids', 'Pixie cut', 'Long curly hair', 'Long hair with a fringe', 'Low side bun', 'High ponytail', 'Half-up hair'],
   wear: [...named(HEADWEAR).filter((name) => /headscarf/i.test(name)), 'Flower crown', 'Headband', 'Bow in the hair', 'Wide sun hat'],
-  top: ['Blouse', 'Summer dress', 'Long dress', 'Dhivehi libaas', 'Cardigan', 'Sari', 'Party dress', 'Abaya', 'Flowery long dress', 'Wrap top', 'Frilled top', 'Fitted jacket and blouse', 'Front desk dress', 'Long tunic', 'Modest swimsuit', 'Evening gown', 'Jumpsuit'],
-  bottom: ['Knee-length skirt', 'Long skirt', 'Pleated skirt', 'Leggings', 'Wide trousers', 'Pencil skirt', 'Denim skirt', 'Flared jeans', 'Cropped trousers', 'Frilled long skirt'],
+  top: ['Blouse', 'Summer dress', 'Long dress', 'Dhivehi libaas', 'Cardigan', 'Sari', 'Party dress', 'Abaya', 'Flowery long dress', 'Wrap top', 'Frilled top', 'Fitted jacket and blouse', 'Front desk dress', 'Long tunic', 'Modest swimsuit', 'Evening gown', 'Jumpsuit', 'Bikini', 'Bikini and sarong', 'Swimsuit', 'Beach cover-up', 'Cocktail dress', 'Fitted party dress', 'Halter party dress', 'Mini dress', 'Crop top', 'Sleeveless crop top'],
+  bottom: ['Knee-length skirt', 'Long skirt', 'Pleated skirt', 'Leggings', 'Wide trousers', 'Pencil skirt', 'Denim skirt', 'Flared jeans', 'Cropped trousers', 'Frilled long skirt', 'Mini skirt', 'Short shorts', 'Short denim shorts'],
   shoes: ['Heels', 'Black heels', 'Flat shoes', 'White heels', 'Gold heels', 'Wedge sandals', 'Ankle boots'],
   glasses: ['Heart glasses', 'Cat-eye glasses', 'Large sunglasses'],
   ear: ['Gold hoops', 'Silver hoops', 'Pearl earrings', 'Long earrings', 'Flower in the hair', 'Pearl drops', 'Gold bell earrings', 'Hair clips'],
@@ -482,6 +506,7 @@ const carried = (theirs) => ITEMS.flatMap(([name], i) => (theirs.item.includes(n
 LOOKS[0].item = carried(FOR_WOMEN);
 LOOKS[1].item = carried(FOR_MEN);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
+// Clothes that show more skin are left out of LOOKS, so nobody gets it without choosing it.
 /** `woman` true or false, or left out for either. */
 export const randomPerson = (woman = Math.random() < 0.5) => {
   const a = Object.fromEntries(Object.entries(LOOKS[woman ? 1 : 0]).map(([key, list]) => [key, pick(list)]));
@@ -515,7 +540,7 @@ export function personSVG(a, view = 'bust') {
     behind && HEAD(shape(behind, tone(lining?.(cloth) ?? dye, lining ? 0.7 : 0.88), 1, 'down')),
     shape(arms.left(build), skin),
     low && legs(build, skin) + SHOES[a.shoes][1](skin),
-    low && !whole && BOTTOMS[a.bottom][1](LOWERS[a.lower], build),
+    low && !whole && `<g clip-path="url(#p-low)">${BOTTOMS[a.bottom][1](LOWERS[a.lower], build)}</g>`, // Below the waist, or a skirt shows beside a crop top.
     shape(arms.right(build), skin),
     top(cloth, skin, build),
     hands(build, skin),
