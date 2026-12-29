@@ -7,6 +7,7 @@ import { openRoom, savedRoom } from './room.js';
 import { addPhoto, avatar, fmt, h, logo, minutes, mystery, realName, shape } from './shared.js';
 import { changeSound, hurryMusic, music, sound, soundLabel } from './sound.js';
 import { deleteQuiz, exportQuiz, importQuiz, listQuizzes, loadQuiz, saveQuiz } from './store.js';
+import { DRIVE_SCRIPT, PASSWORD_MIN, changePassword, driveAddress, driveTrouble, editedFrom, joinDrive, lastSync, leaveDrive, mark, sending, sync, syncing } from './sync.js';
 import { applyTheme, themeButton } from './theme.js';
 import { revealSounds } from './tunes.js';
 
@@ -26,7 +27,7 @@ let celebrated = false;
 let report = null; // what players of the last game said about themselves
 let mail = ''; // sending, sent or failed
 const MAILED = 'hunch-answers-mailed';
-addEventListener('beforeunload', (e) => unsaved && e.preventDefault());
+addEventListener('beforeunload', (e) => (unsaved || sending()) && e.preventDefault());
 
 const show = (cls, ...nodes) => {
   clearInterval(ticker);
@@ -41,7 +42,7 @@ const shortUrl = () => room.joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '
 // ---- library ----
 
 /** `good` can be a function that makes the message, so it is up to date when the page appears. */
-async function library(note = '', good = '') {
+async function library(note = '', good = '', check = true) {
   const quizzes = await listQuizzes();
   const problem = h('p', { id: 'problem', class: 'problem', role: 'alert' }, note);
   const done = h('p', { role: 'status', hidden: !good }, typeof good === 'function' ? good() : good);
@@ -61,17 +62,146 @@ async function library(note = '', good = '') {
   });
   show('library',
     h('header', {}, h('a', { href: './', class: 'small-logo' }, logo()),
-      h('div', { class: 'row' }, file, themeButton('host'), h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => answersEmail() }, 'Answers email'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Upload sheet'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
-    h('h1', {}, 'What are we playing?'), problem, done,
+      h('div', { class: 'row' }, file, themeButton('host'), h('button', { type: 'button', class: 'quiet', onclick: () => googleDrive() }, 'Google Drive'), h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => answersEmail() }, 'Answers email'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Upload sheet'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
+    h('h1', {}, 'What are we playing?'), problem, done, driveLine = driveAddress() && h('p', { id: 'drive', role: 'status' }),
     quizzes.length
       ? h('ul', { class: 'quizzes' }, quizzes.map((q) =>
           h('li', {},
             h('div', {}, h('h2', { dir: 'auto' }, q.title), h('p', {}, `${count(q.questions.length, 'question')}, plus up to ${q.peopleRounds || PEOPLE_ROUNDS} about the players`)),
             h('button', { type: 'button', class: 'quiet', onclick: () => exportQuiz(q) }, 'Download sheet'),
-            h('button', { type: 'button', class: 'quiet', onclick: async () => editor(q.id, await loadQuiz(q.id)) }, 'Edit'),
-            h('button', { type: 'button', class: 'go', onclick: async () => whoPlays(await loadQuiz(q.id)) }, 'Play'))))
+            h('button', { type: 'button', class: 'quiet', onclick: () => latest(q.id, (quiz) => editor(q.id, quiz)) }, 'Edit'),
+            h('button', { type: 'button', class: 'go', onclick: () => latest(q.id, whoPlays) }, 'Play'))))
       : h('p', { class: 'empty' }, 'No quizzes yet. Make your first one.'),
-    h('p', {}, 'To change questions in Excel or Google Sheets, download a quiz as a sheet, edit it, then upload it. Quizzes are saved in this browser only, so download the ones you want to keep safe or share.'));
+    h('p', {}, 'To change questions in Excel or Google Sheets, download a quiz as a sheet, edit it, then upload it. ' + (driveAddress()
+      ? 'Quizzes are saved in this browser and, locked with your password, in your Google Drive.'
+      : 'Quizzes are saved in this browser only, so download the ones you want to keep safe or share. To see them on your other computers too, open Google Drive above.')));
+  if (driveLine && check) checkDrive(note, good);
+  else if (driveLine) driveSaved();
+}
+
+// ---- the same quizzes on every computer ----
+
+let driveLine = null; // where the quiz list says how things stand with Google Drive
+
+function driveSaved() {
+  if (lastSync()) driveLine.textContent = `Up to date with your Google Drive at ${new Date(lastSync()).toLocaleTimeString('en-GB', { timeStyle: 'short' })}.`;
+}
+
+const keptNote = (kept) => kept.map((title) => `“${title}” was changed on two computers. Both are kept, one with “other version” in its title.`).join('\n');
+
+async function checkDrive(note = '', good = '') {
+  const line = driveLine;
+  line.className = '';
+  line.textContent = 'Checking your Google Drive… Keep this page open.';
+  try {
+    const { changed, kept } = await sync();
+    if (!line.isConnected) return; // The host has moved on to another page.
+    if (changed) await library([note, keptNote(kept)].filter(Boolean).join('\n'), good, false);
+    else driveSaved();
+  } catch (e) {
+    line.className = 'problem';
+    line.textContent = `Not up to date with Google Drive. ${e.message} Your changes are safe on this computer.`;
+  }
+}
+
+/** Opens a quiz, after a short wait if a newer one may be on its way from Google Drive. */
+async function latest(id, open) {
+  if (syncing()) {
+    app.inert = true;
+    await Promise.race([syncing().catch(() => {}), new Promise((r) => setTimeout(r, 6000))]);
+    app.inert = false;
+  }
+  const quiz = await loadQuiz(id);
+  if (quiz) open(quiz);
+  else library('That quiz was deleted on another computer.');
+}
+
+// A tab left open on the quiz list looks again when the host comes back to it.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && driveLine?.isConnected && !syncing() && Date.now() - (lastSync() ?? 0) > 15_000) checkDrive();
+});
+
+function copyButton(label, text) {
+  const button = h('button', {
+    type: 'button', class: 'small',
+    async onclick() {
+      button.textContent = await navigator.clipboard.writeText(text).then(() => 'Copied', () => 'Could not copy');
+      setTimeout(() => (button.textContent = label), 2000);
+    },
+  }, label);
+  return button;
+}
+
+function googleDrive() {
+  const trouble = driveTrouble();
+  const known = driveAddress();
+  const connected = trouble ? null : known;
+  const problem = h('p', { class: 'problem', role: 'alert' });
+  const b = (text) => h('strong', {}, text);
+  const field = (label, control) => h('label', { class: 'field' }, h('span', {}, label), control);
+  const address = h('input', { id: 'drive-url', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'https://script.google.com/macros/s/…/exec', value: known ?? '' });
+  const password = h('input', { id: 'drive-password', type: 'password', autocomplete: 'off', minlength: PASSWORD_MIN, required: true });
+  const see = h('label', { class: 'tick' }, h('input', { type: 'checkbox', onchange: (e) => (password.type = e.target.checked ? 'text' : 'password') }), ' Show the password');
+  const label = connected ? 'Change the password' : 'Connect';
+  const save = h('button', { type: 'submit', class: 'go' }, label);
+  const form = (...fields) => h('form', {
+    class: 'questions',
+    async onsubmit(e) {
+      e.preventDefault();
+      problem.textContent = '';
+      save.disabled = true;
+      save.textContent = 'Talking to Google…';
+      try {
+        let good = 'The password is changed. Enter the new one on your other computers.';
+        let kept = [];
+        if (connected) await changePassword(password.value);
+        else {
+          const done = await joinDrive(address.value, password.value);
+          kept = done.kept;
+          good = done.first ? 'Your quizzes are now in your Google Drive. On your other computer, open Google Drive here and enter the same address and password.' : 'Connected. This computer now has the same quizzes as your other one.';
+        }
+        if (save.isConnected) library(keptNote(kept), good, false);
+      } catch (err) {
+        problem.textContent = err.message;
+        save.disabled = false;
+        save.textContent = label;
+      }
+    },
+  }, ...fields, field(connected ? 'New password' : `Password for your quizzes, at least ${PASSWORD_MIN} characters`, password), see, problem, h('div', { class: 'row' }, save));
+
+  const disconnect = h('div', { class: 'row' }, h('button', {
+    type: 'button', class: 'quiet',
+    onclick: () => confirm('Disconnect this computer? Its quizzes stay here and in your Google Drive, but changes will no longer be shared.') && (leaveDrive(), library('', 'This computer is no longer connected to your Google Drive.')),
+  }, 'Disconnect this computer'));
+
+  show('library',
+    h('header', {}, h('h1', {}, 'Google Drive'), h('button', { type: 'button', class: 'quiet', onclick: () => library() }, 'Back')),
+    ...(connected ? [
+      h('p', {}, 'This computer is connected. When you change a quiz, it is saved in your Google Drive, and your other computers get it when you open this site there.'),
+      h('p', {}, 'To add another computer, open Google Drive on this site there, then enter this address and your password.'),
+      h('div', { class: 'row' }, copyButton('Copy the address', connected)),
+      h('h2', {}, 'Change the password'),
+      h('p', {}, 'Do this if you forgot it, or if someone else may know it. Your other computers then need the new one.'),
+      form(),
+      disconnect,
+    ] : trouble === 'password' ? [
+      h('p', {}, 'The password was changed on another computer. Enter the new one to carry on. Changes you made here meanwhile are kept.'),
+      form(field('Web app address', address)),
+      disconnect,
+    ] : [
+      trouble && h('p', { class: 'problem' }, 'The file with your quizzes is no longer in your Google Drive. Your quizzes are still on this computer. To start again, use the same address and choose a password.'),
+      h('p', {}, 'See the same quizzes on every computer you use. They are kept in your own Google Drive, locked with a password you choose. Your Mobile data and Answers email settings come along too.'),
+      h('p', {}, b('Already did this on another computer?'), ' Skip the steps, and enter the same address and password below.'),
+      h('ol', { class: 'steps' },
+        h('li', {}, h('a', { href: 'https://script.google.com/home/projects/create', target: '_blank', rel: 'noopener' }, 'Open a new Google script'), ' and sign in with your own account. Make a new one even if you already have one for Answers email.'),
+        h('li', {}, copyButton('Copy the script', DRIVE_SCRIPT), ' Delete what is in the editor, paste this instead, and press the save icon.'),
+        h('li', {}, 'Press ', b('Deploy'), ', then ', b('New deployment'), '. Press the gear and choose ', b('Web app'), '.'),
+        h('li', {}, 'Set ', b('Execute as'), ' to ', b('Me'), ' and ', b('Who has access'), ' to ', b('Anyone'), ', then press ', b('Deploy'), '.'),
+        h('li', {}, 'Press ', b('Authorize access'), ' and pick your account. Google warns that it has not checked this script, because it is your own. Press ', b('Advanced'), ', then the link to continue, then ', b('Allow'), '. Google asks for access to your whole Drive, but the script only uses the one file it makes.'),
+        h('li', {}, 'Copy the ', b('Web app'), ' address, paste it here and choose a password.')),
+      form(field('Web app address', address)),
+      h('p', {}, 'The address and password are for you only. This browser stays connected, so anyone who uses it can open your quizzes.'),
+    ]));
 }
 
 // ---- individuals or teams ----
@@ -361,6 +491,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
     list.lastElementChild.querySelector('textarea').focus();
   };
 
+  const opened = mark(existing);
   drawPrompts();
   drawQuestions();
   unsaved = false;
@@ -370,6 +501,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
       async onsubmit(e) {
         e.preventDefault();
         try {
+          editedFrom(id, opened);
           await saveQuiz(id, quiz);
           unsaved = false;
           library();

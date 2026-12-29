@@ -154,6 +154,7 @@ body:has(.right, .wrong, .secret) #backdrop::after { opacity: .72; }
 .library header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 @media (min-width: 761px) { .library header .row { flex: none; } }
 .library header:has(.small-logo) { flex-wrap: wrap; }
+@media (min-width: 761px) { .library header:has(.small-logo) .row { gap: 0; } .library header:has(.small-logo) .quiet { padding-inline: 9px; } .library header:has(.small-logo) .quiet + button:not(.quiet) { margin-left: 6px; } }
 .small-logo { flex: none; }
 .small-logo .logo { height: 104px; }
 .quizzes { display: grid; gap: 12px; }

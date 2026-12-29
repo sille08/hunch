@@ -1,16 +1,17 @@
-// Quizzes live in this browser. Downloading and uploading question sheets moves them between computers.
+// Quizzes live in this browser. Question sheets move them between computers, and so does the host's Google Drive (sync.js).
 import { shrinkPicture } from './photo.js';
 import { cleanQuiz } from './quiz.js';
 import { readSheet, writeSheet } from './sheet.js';
 
 const KEY = 'hunch-quizzes';
 
-async function all() {
-  const raw = localStorage.getItem(KEY);
-  if (raw) return JSON.parse(raw);
-  const sample = cleanQuiz(await (await fetch('sample-quiz.json')).json());
-  return write({ 'team-warm-up': sample });
-}
+export const sampleQuizzes = async () => ({ 'team-warm-up': cleanQuiz(await (await fetch('sample-quiz.json')).json()) });
+
+/** Every saved quiz by id, without waiting for anything. */
+export const savedQuizzes = () => JSON.parse(localStorage.getItem(KEY)) ?? {};
+export const replaceQuizzes = (quizzes) => void write(quizzes);
+
+const all = async () => (localStorage.getItem(KEY) ? savedQuizzes() : write(await sampleQuizzes()));
 
 function write(quizzes) {
   try {
@@ -31,11 +32,13 @@ export const loadQuiz = async (id) => structuredClone((await all())[id]);
 
 export async function saveQuiz(id, quiz) {
   const clean = cleanQuiz(quiz);
-  write({ ...(await all()), [id]: clean });
+  await all();
+  write({ ...savedQuizzes(), [id]: clean }); // Read again without waiting, so nothing that just arrived is lost.
 }
 
 export async function deleteQuiz(id) {
-  const { [id]: _, ...rest } = await all();
+  await all();
+  const { [id]: _, ...rest } = savedQuizzes();
   write(rest);
 }
 

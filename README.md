@@ -18,7 +18,13 @@ Any question can have a picture, for rounds such as "guess the person". It shows
 
 A question can also be **True or false**: write a statement and mark which one is right. In a sheet, type True or false under Kind, leave the answers empty, and type True or False under Correct.
 
-Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**.
+Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**. To have the same quizzes on every computer you use, see below.
+
+### The same quizzes on every computer
+
+Open **Google Drive** on the host page, follow the steps once, and choose a password. On your other computers, enter the same address and password. From then on, a quiz you change on one computer shows on the others when you open the host page there. The **Mobile data** and **Answers email** settings come along too.
+
+The quizzes are kept in one file in your own Google Drive, written by a small script in your own Google account. They are locked with your password before they leave the browser, so neither the script's address nor the file shows anything without it. If you change the same quiz on two computers before they could share it, both versions are kept. If you forget the password, set a new one from a computer that is still connected. Each connected browser stays connected, so anyone who uses it can open your quizzes.
 
 ### Themes
 
@@ -81,6 +87,7 @@ There is no server and no build step. GitHub Pages serves the `docs` folder.
 - `docs/email.js`: players' answers as text, and emailing them to the host
 - `docs/photo.js`: crops and shrinks players' photos and question pictures
 - `docs/store.js`, `docs/quiz.js`: saving and checking quizzes
+- `docs/sync.js`: keeping quizzes the same on several computers through the host's Google Drive
 - `docs/vendor`, `docs/fonts`: PeerJS and qrcode-generator (MIT), Bagel Fat One and Figtree (OFL)
 
 Run `node dev.js` to try changes locally, `npm test` to check the rules, and `npm run test:e2e` to play a full game in Chrome. `CLAUDE.md` has the project's decisions and conventions.

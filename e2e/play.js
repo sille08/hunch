@@ -1,15 +1,17 @@
 // Drives the site in real Chrome. `editor` checks quiz editing; `game` plays a whole game with one host and three phones, 
 // `teams` a short one between teams, `theme` changes colors and background photos, `ready` lets the time to get ready
-// run out, and `auto` lets a game move on by itself. Start all six with: npm run test:e2e
+// run out, `auto` lets a game move on by itself, and `drive` keeps two computers the same through a pretend Google Drive.
+// Start all seven with: npm run test:e2e
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readSheet, writeSheet } from '../docs/sheet.js';
+import { pretendDrive } from '../test/drive.js';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const part = process.argv[2];
-const PORT = 3456 + ['editor', 'game', 'teams', 'theme', 'ready', 'auto'].indexOf(part);
+const PORT = 3456 + ['editor', 'game', 'teams', 'theme', 'ready', 'auto', 'drive'].indexOf(part);
 const live = process.argv[3];
 const base = live ?? 'http://localhost:' + PORT + '/';
 mkdirSync('shots', { recursive: true });
@@ -36,7 +38,32 @@ try {
   // Notes how long each music loop is as it starts, which tells the tunes apart.
   await host.evaluateOnNewDocument(() => { window.loops = []; const { start } = AudioBufferSourceNode.prototype; AudioBufferSourceNode.prototype.start = function (...a) { if (this.context instanceof AudioContext && this.buffer.duration > 5) window.loops.push(Math.round(this.buffer.duration * 10) / 10); return start.apply(this, a); }; });
   await host.goto(base + 'host.html'); await until(host, () => document.querySelector('.quizzes li'));
-  if (part === 'editor') {
+  if (part === 'drive') {
+  const drive = pretendDrive(); const url = 'https://script.google.com/macros/s/abc/exec'; let online = true;
+  const google = async (p) => { await p.setRequestInterception(true); p.on('request', (r) => {
+    if (!r.url().startsWith('https://script.google.com/')) return r.continue();
+    if (!online) return r.respond({ status: 200, contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' }, body: 'Sorry' });
+    r.respond({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: drive.post(r.postData()) });
+  }); };
+  const office = await page('office', 1280, 720); await google(host); await google(office); await office.goto(base + 'host.html'); await until(office, () => document.querySelector('.quizzes li'));
+  const upToDate = (p) => until(p, () => /^Up to date/.test(document.querySelector('#drive')?.textContent)); const has = (p, t) => until(p, (t) => [...document.querySelectorAll('.quizzes h2')].some((x) => x.textContent === t), t);
+  const retype = async (p, where, text) => { await p.$eval(where, (x) => (x.value = '')); await p.type(where, text); };
+  const open = async (p, title) => { await p.evaluate((t) => [...[...document.querySelectorAll('.quizzes li')].find((l) => l.querySelector('h2').textContent === t).querySelectorAll('button')].find((b) => b.textContent === 'Edit').click(), title); await until(p, () => document.querySelector('fieldset textarea')); };
+  const edit = async (p, title, text) => { await open(p, title); await retype(p, 'fieldset textarea', text); await click(p, 'Save quiz'); await until(p, () => document.querySelector('.quizzes li')); };
+  await shot(host, 'library'); await click(host, 'New quiz'); await host.type('#title', 'Front office'); await host.type('fieldset textarea', 'First?'); const o = await host.$$('.option > input'); await o[0].type('Yes'); await o[1].type('No'); await click(host, 'Save quiz'); await has(host, 'Front office');
+  await click(host, 'Google Drive'); await host.type('#drive-url', url); await host.type('#drive-password', 'coconut tree 9'); await host.screenshot({ path: 'shots/drive-setup.png', fullPage: true });
+  online = false; await click(host, 'Connect'); await until(host, () => /did not answer/.test(document.querySelector('.problem').textContent)); online = true; check(true, 'a script that does not answer is explained');
+  await click(host, 'Connect'); await until(host, () => /now in your Google Drive/.test(document.body.innerText)); await shot(host, 'drive-first'); check(drive.files.length === 1 && !drive.files[0].text.includes('Front office'), 'the quizzes are in Drive, locked');
+  await click(office, 'Google Drive'); await office.type('#drive-url', url); await office.type('#drive-password', 'wrong password'); await click(office, 'Connect'); await until(office, () => /not the password/.test(document.querySelector('.problem').textContent)); check(true, 'a wrong password is refused');
+  await retype(office, '#drive-password', 'coconut tree 9'); await click(office, 'Connect'); await has(office, 'Front office'); await shot(office, 'drive-second'); check(true, 'the other computer gets the quiz');
+  await edit(host, 'Front office', 'Changed at home?'); await upToDate(host); await shot(host, 'drive-library');
+  await office.reload(); await until(office, () => document.querySelector('.quizzes li')); await open(office, 'Front office'); check(await office.$eval('fieldset textarea', (x) => x.value) === 'Changed at home?', 'opening a quiz straight after loading waits for the newest one');
+  // The office leaves its editor open while home saves again.
+  await retype(office, 'fieldset textarea', 'Changed at the office?'); await edit(host, 'Front office', 'Home again?'); await upToDate(host); await click(office, 'Save quiz');
+  await has(office, 'Front office (other version)'); check(/changed on two computers/.test(await office.$eval('#problem', (x) => x.textContent)), 'two edits of one quiz are both kept, and the host is told'); await upToDate(office); await shot(office, 'drive-both-kept');
+  await click(office, 'Google Drive'); await shot(office, 'drive-connected'); await office.type('#drive-password', 'a brand new one'); await click(office, 'Change the password'); await until(office, () => /password is changed/.test(document.body.innerText));
+  await host.reload(); await until(host, () => /password was changed/.test(document.querySelector('#drive')?.textContent)); await shot(host, 'drive-password-changed'); await click(host, 'Google Drive'); await shot(host, 'drive-new-password'); await host.type('#drive-password', 'a brand new one'); await click(host, 'Connect'); await has(host, 'Front office (other version)'); check(true, 'a changed password is asked for, then it carries on');
+  } else if (part === 'editor') {
   await click(host, 'New quiz'); await click(host, 'Save quiz');
   await until(host, () => /title/.test(document.querySelector('.savebar .problem').textContent));
   await host.type('#title', 'Test <b>quiz</b>'); await host.type('fieldset textarea', 'Is it?');
