@@ -242,8 +242,8 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 .kicker { font-weight: 700; }
 .huge { width: min(clamp(120px, 14vw, 240px), 19vh); }
 .mystery { position: relative; }
-.mystery path, .mystery circle { fill: var(--text); stroke: var(--text); }
-.mystery b { position: absolute; inset: 28% 0 0; text-align: center; color: var(--page); font: 400 min(clamp(64px, 7vw, 120px), 10vh)/1 var(--title); }
+.mystery path { fill: var(--text); }
+.mystery b { position: absolute; inset: 14% 0 0; text-align: center; color: var(--page); font: 400 min(clamp(64px, 7vw, 120px), 10vh)/1 var(--title); }
 .fuse { width: min(70%, 600px); height: 14px; background: var(--pale); border-radius: 7px; overflow: hidden; }
 .fuse i { display: block; height: 100%; background: var(--accent); animation: fill linear both; }
 

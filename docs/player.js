@@ -1,6 +1,6 @@
-import { CREATURE_PARTS, cleanAvatar, cleanPhoto, randomAvatar } from './avatar.js';
+import { FRAME_PARTS, cleanPhoto, randomAvatar, savedAvatar } from './avatar.js';
 import { playerLink } from './link.js';
-import { PEOPLE_PARTS } from './people.js';
+import { PEOPLE_PARTS, choicesFor, coversEars, isOutfit, isWoman } from './people.js';
 import { shrinkPhoto } from './photo.js';
 import { addPhoto, avatar, fmt, h, minutes, ordinal, realName, shape } from './shared.js';
 import { applyTheme, closeThemes, followHost, themeButton } from './theme.js';
@@ -17,7 +17,7 @@ const read = (store, key) => {
 };
 const saved = read(localStorage, 'hunch-me') ?? {};
 // Before there were screen names, `name` was usually the real one, so it must not become a screen name by itself.
-const me = { name: saved.realName ? saved.name ?? '' : '', realName: saved.realName ?? saved.name ?? '', phrase: saved.phrase ?? '', avatar: cleanAvatar({ ...randomAvatar(saved.avatar ? 0 : 1), ...saved.avatar }), photo: cleanPhoto(saved.photo), answer: '' };
+const me = { name: saved.realName ? saved.name ?? '' : '', realName: saved.realName ?? saved.name ?? '', phrase: saved.phrase ?? '', avatar: savedAvatar(saved.avatar), photo: cleanPhoto(saved.photo), answer: '' };
 
 const linked = new URLSearchParams(location.search).get('code');
 let session = read(sessionStorage, 'hunch-game') ?? read(localStorage, 'hunch-game');
@@ -118,12 +118,12 @@ function joinNow() {
 // ---- before the game ----
 
 const CROWD = [
-  { human: 1, build: 0, skin: 4, hair: 3, face: 0, beard: 1, top: 1, cloth: 4 },
-  { human: 1, build: 1, skin: 2, face: 2, wear: 1, top: 12, cloth: 6 },
-  { color: 0, body: 0, eyes: 1, mouth: 6, hat: 1 },
-  { human: 1, build: 1, skin: 6, hair: 10, face: 3, top: 3, cloth: 2, ear: 1 },
-  { human: 1, build: 0, skin: 3, hair: 1, face: 1, beard: 4, top: 6, cloth: 1 },
-  { human: 1, build: 1, skin: 1, hair: 5, dye: 3, face: 1, wear: 5, top: 0, cloth: 3 },
+  { build: 0, skin: 4, hair: 3, face: 0, beard: 1, top: 1, cloth: 4 },
+  { build: 1, skin: 2, face: 2, wear: 1, top: 12, cloth: 6 },
+  { build: 7, skin: 5, hair: 0, face: 4, wear: 6, top: 5, cloth: 0 },
+  { build: 1, skin: 6, hair: 10, face: 3, top: 3, cloth: 2, ear: 1 },
+  { build: 0, skin: 3, hair: 1, face: 1, beard: 4, top: 6, cloth: 1 },
+  { build: 1, skin: 1, hair: 5, dye: 3, face: 1, wear: 5, top: 0, cloth: 3 },
 ];
 
 function codeEntry() {
@@ -154,6 +154,8 @@ function codeEntry() {
 
 function character() {
   let tab = '';
+  let more = false; // Also shows the choices made for the other body.
+  const people = {}; // The man and the woman made so far, to go back to.
   const preview = h('div', { class: 'preview' });
   const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'What to change' });
   const choices = h('div', { class: 'parts' });
@@ -177,15 +179,26 @@ function character() {
     },
   });
   const look = (change, view) => avatar({ ...me.avatar, ...change, photo: me.photo && 'mine' }, '', view);
+  // Keeps the skin and hair colour. Everything else fits the new body.
+  const become = (woman) => {
+    const was = isWoman(me.avatar);
+    if (was !== woman) {
+      people[was] = me.avatar;
+      const { skin, dye } = me.avatar;
+      me.avatar = { ...me.avatar, ...(people[woman] ?? randomAvatar(woman)), skin, dye };
+    }
+    more = false;
+    draw();
+  };
   const draw = () => {
     if (me.photo) addPhoto('mine', me.photo);
-    const human = me.avatar.human && !me.photo;
-    const parts = human ? PEOPLE_PARTS : CREATURE_PARTS.filter((p) => !me.photo || ['color', 'hat'].includes(p.key));
+    const parts = me.photo ? FRAME_PARTS : PEOPLE_PARTS;
     const names = [...new Set(parts.map((p) => p.tab ?? p.label))];
     if (!names.includes(tab)) tab = names[0];
     kinds.hidden = Boolean(me.photo);
-    kinds.replaceChildren(...[[1, 'Person'], [0, 'Creature']].map(([kind, text]) =>
-      h('button', { type: 'button', 'aria-pressed': String(me.avatar.human === kind), onclick: () => ((me.avatar.human = kind), draw()) }, text)));
+    const woman = isWoman(me.avatar);
+    kinds.replaceChildren(...[['Man', false], ['Woman', true]].map(([text, kind]) =>
+      h('button', { type: 'button', 'aria-pressed': String(woman === kind), onclick: () => become(kind) }, text)));
     preview.replaceChildren(look({}, 'full'));
     photoRow.replaceChildren(
       h('button', { type: 'button', class: 'small', onclick: () => file.click() }, me.photo ? 'Change photo' : 'Use my photo'),
@@ -194,15 +207,31 @@ function character() {
     );
     tabs.classList.toggle('many', names.length > 6);
     tabs.replaceChildren(
-      ...names.map((name) => h('button', { type: 'button', 'aria-pressed': String(name === tab), onclick: () => ((tab = name), draw()) }, name)),
+      ...names.map((name) => h('button', { type: 'button', 'aria-pressed': String(name === tab), onclick: () => ((tab = name), (more = false), draw()) }, name)),
     );
-    choices.replaceChildren(...parts.filter((p) => (p.tab ?? p.label) === tab).map(({ key, label, count, names, swatches, view }) =>
-      h('div', { class: swatches ? 'dyes' : 'choices', role: 'group', 'aria-label': label }, Array.from({ length: count }, (_, i) =>
+    let hidden = 0;
+    // Bottoms do not show under a dress, so picking some changes the dress for a T-shirt.
+    const swap = tab === 'Bottoms' && isOutfit(me.avatar) ? { top: 0 } : {};
+    const note = swap.top === 0 ? 'Picking one of these changes your outfit to a T-shirt.' : tab === 'Extras' && coversEars(me.avatar) ? 'Your headscarf covers most earrings.' : '';
+    const groups = parts.filter((p) => (p.tab ?? p.label) === tab).map((part) => {
+      const { key, label, count, names, swatches, view } = part;
+      let shown = Array.from({ length: count }, (_, i) => i);
+      if (names) {
+        const { made, both, other } = choicesFor(part, woman);
+        const rest = other.filter((i) => !more && i !== me.avatar[key]);
+        hidden += rest.length;
+        // "Nothing" and "No beard" stay first.
+        shown = [...both.filter((i) => i === 0), ...made, ...both.filter((i) => i > 0), ...other.filter((i) => !rest.includes(i))];
+      }
+      if (shown.length < 2) return '';
+      return h('div', { class: swatches ? 'dyes' : 'choices', role: 'group', 'aria-label': label }, shown.map((i) =>
         h('button', {
           type: 'button', 'aria-label': names?.[i] ?? `${label} ${i + 1}`, 'aria-pressed': String(me.avatar[key] === i),
           style: swatches && `background: ${swatches[i]}`,
-          onclick: () => ((me.avatar[key] = i), draw()),
-        }, swatches ? '' : look({ [key]: i }, view))))));
+          onclick: () => (Object.assign(me.avatar, swap, { [key]: i }), draw()),
+        }, swatches ? '' : look({ ...swap, [key]: i }, view))));
+    });
+    choices.replaceChildren(note && h('small', {}, note), ...groups, hidden ? h('button', { type: 'button', class: 'small', onclick: () => ((more = true), draw()) }, `Show ${hidden} more`) : '');
   };
   draw();
   show(
@@ -222,7 +251,7 @@ function character() {
     },
       h('header', { class: 'row spread' }, h('h1', {}, 'Make yourself'), themeButton('player')),
       h('div', { class: 'dress' },
-        h('div', { class: 'maker' }, preview, h('button', { type: 'button', class: 'small', onclick: () => ((me.avatar = randomAvatar(me.avatar.human)), draw()) }, 'Surprise me')),
+        h('div', { class: 'maker' }, preview, h('button', { type: 'button', class: 'small', onclick: () => ((me.avatar = randomAvatar(isWoman(me.avatar))), draw()) }, 'Surprise me')),
         photoRow, file, photoProblem,
         kinds, tabs, choices),
       h('label', { for: 'real-name' }, 'Your real name', h('small', {}, 'Hidden until the final scoreboard. The host can also see it.')),
