@@ -1,6 +1,6 @@
 import test from 'node:test';
 import { avatarSVG, cleanAvatar, randomAvatar } from '../docs/avatar.js';
-import { PEOPLE_PARTS } from '../docs/people.js';
+import { PEOPLE_PARTS, choicesFor, isWoman } from '../docs/people.js';
 import assert from 'node:assert/strict';
 import { Game, LAST_CALL_MS, blurAt, cleanTiming, interleave, peopleQuestions } from '../docs/game.js';
 import { PROMPTS } from '../docs/prompts.js';
@@ -175,6 +175,23 @@ test('every choice for a person can be drawn, and none looks like another', () =
     assert.ok(drawn.every((svg) => !/undefined|NaN|null/.test(svg)), key);
   }
   for (let i = 0; i < 200; i++) { const a = randomAvatar(); assert.deepEqual(cleanAvatar(a), a); }
+});
+
+test('a man and a woman each get their own choices, and can still reach every other one', () => {
+  for (const woman of [false, true]) {
+    for (const part of PEOPLE_PARTS.filter((p) => p.names)) {
+      const { made, both, other } = choicesFor(part, woman);
+      const all = [...made, ...both, ...other].sort((a, b) => a - b);
+      if (part.key === 'build') assert.ok(made.length >= 4 && made.every((i) => isWoman({ build: i }) === woman));
+      else assert.deepEqual(all, Array.from({ length: part.count }, (_, i) => i), part.key);
+      if (['top', 'bottom', 'shoes', 'hair', 'wear', 'item', 'neck', 'ear', 'glasses'].includes(part.key)) assert.ok(made.length, part.key);
+    }
+    for (let i = 0; i < 300; i++) {
+      const a = randomAvatar(1, woman);
+      assert.equal(isWoman(a), woman);
+      for (const part of PEOPLE_PARTS.filter((p) => p.names)) assert.ok(!choicesFor(part, woman).other.includes(a[part.key]), `${part.key} ${a[part.key]}`);
+    }
+  }
 });
 
 const JPEG = `data:image/jpeg;base64,/9j/${'A'.repeat(40)}`;

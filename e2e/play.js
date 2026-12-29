@@ -245,10 +245,18 @@ try {
     }
     if (i === 0) { await click(p, 'Hat'); await shot(p, 'maker'); }
     if (i === 1) {
+      const pressed = () => p.$$eval('.kinds button', (b) => b.filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => x.textContent).join());
+      await click(p, 'Man'); await click(p, 'Face'); check(await p.$('[aria-label="Short beard"]') && !(await p.$('[aria-label="Smile with make-up"]')), 'a man gets his own choices'); await p.evaluate(() => scrollTo(0, 330)); await shot(p, 'man');
+      await p.click('[aria-label="Short beard"]');
+      await click(p, 'Woman'); await click(p, 'Tops'); check((await pressed()) === 'Woman' && await p.$('[aria-label="Long tunic"]') && !(await p.$('[aria-label="Three-piece suit"]')), 'a woman gets her own choices');
+      await p.evaluate(() => [...document.querySelectorAll('.parts > button')].at(-1).click()); check(await p.$('[aria-label="Three-piece suit"]'), 'the other choices are one tap away');
+      await p.click('[aria-label="Front desk dress"]'); await click(p, 'Bottoms'); check((await p.$eval('.parts', (x) => x.innerText)).includes('changes your outfit'), 'a dress is explained under Bottoms'); await p.evaluate(() => scrollTo(0, 330)); await shot(p, 'dress-bottoms');
+      await p.click('[aria-label="Pencil skirt"]'); await click(p, 'Tops'); check(await p.$eval('[aria-label="T-shirt"]', (b) => b.getAttribute('aria-pressed')) === 'true', 'picking a skirt swaps the dress for a T-shirt');
+      await click(p, 'Man'); await click(p, 'Face'); check(await p.$eval('[aria-label="Short beard"]', (b) => b.getAttribute('aria-pressed')) === 'true', 'the man is as he was'); await click(p, 'Woman');
       for (const tab of ['Body', 'Face', 'Hair', 'Hats', 'Tops', 'Bottoms', 'Shoes', 'Glasses', 'Extras', 'Items', 'Tops']) { await click(p, tab); await p.evaluate(() => scrollTo(0, 330)); await shot(p, `person-${tab.toLowerCase()}`); }
       await p.click('[aria-label="Resort uniform"]'); await click(p, 'Hats'); await p.click('[aria-label="Captain’s cap"]');
       await click(p, 'Creature'); check(await p.$$eval('.tabs:not(.kinds) button', (b) => b.map((x) => x.textContent).join()) === 'Colour,Shape,Eyes,Mouth,Hat', 'a player can be a creature instead'); await shot(p, 'creature');
-      await click(p, 'Person'); await click(p, 'Tops'); check(await p.$eval('[aria-label="Resort uniform"]', (b) => b.getAttribute('aria-pressed')) === 'true', 'going back keeps the person as they were');
+      await click(p, 'Woman'); await click(p, 'Tops'); check(await p.$eval('[aria-label="Resort uniform"]', (b) => b.getAttribute('aria-pressed')) === 'true', 'going back keeps the person as they were');
     }
     await click(p, 'Next'); await until(p, () => document.querySelector('#about'));
     asked.push(await p.$eval('label[for=about]', (l) => l.textContent)); await p.type('#about', about);
