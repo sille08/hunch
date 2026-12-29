@@ -11,7 +11,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 - **Free and GitHub only.** No server, no build step, no paid service. The host's browser tab runs the game and phones connect to it over WebRTC. PeerJS's free public service introduces them.
 - **The repository is public.** Never commit real quizzes, answers, keys or personal details. Anything committed can be read by players.
 - **Commit with the GitHub no-reply address**, never a personal email. Check `git config user.email` before the first commit on a new computer.
-- Hints open halfway through a question and cost half its points. Questions run for 30 seconds unless the quiz says otherwise. The owner chose all three.
+- A hint costs half a question's points. Before each game the host sets one time for every question and when the hint opens (`timing`, cleaned by `cleanTiming`). It starts at 30 seconds, with the hint halfway. The owner asked for all of this. A quiz's own times are used only when the host picks them.
 - Quizzes live in the host browser's `localStorage`, downloaded and uploaded as question sheets (.xlsx). Older .json exports can still be uploaded. There is no admin sign-in. Syncing quizzes between computers through a private GitHub repository was suggested but not decided.
 - Priorities the owner chose first: characters and reactions, and questions about the players. The owner then asked for the host to choose individuals or teams before each game. Suggested next, not decided: company logo and colours.
 

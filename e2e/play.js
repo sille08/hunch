@@ -77,7 +77,7 @@ try {
   const lost = await page('lost', 375, 667, true); await lost.goto(base + '?code=000001');
   await until(lost, () => /No game with that code/.test(document.body.innerText)); check(true, 'wrong code explained');
   } else if (part === 'teams') {
-  const ask = (text) => ({ text, seconds: 60, options: [{ text: 'Yes', correct: true }, { text: 'No' }] });
+  const ask = (text) => ({ text, seconds: 60, options: [{ text: 'Yes', correct: true }, { text: 'No' }, { text: 'Maybe' }] });
   writeFileSync('shots/teams.json', JSON.stringify({ title: 'Teams', questions: [ask('One?'), ask('Two?')] }));
   await (await host.$('#import')).uploadFile('shots/teams.json'); await until(host, () => /“Teams” is ready/.test(document.body.innerText));
   const pick = async () => { await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.querySelector('h2').textContent === 'Teams').querySelector('.go').click()); await until(host, () => document.querySelector('.modes')); };
@@ -85,7 +85,8 @@ try {
   await pick(); check(!(await host.evaluate(() => document.querySelector('.team-row')?.offsetParent)), 'individuals is the first choice, with no teams showing');
   await (await host.$$('.mode'))[1].click(); await rename(0, 'Front Office'); await rename(1, 'front office');
   await click(host, 'Open the game'); await until(host, () => /same name/.test(document.querySelector('.problem').textContent)); check(true, 'two teams cannot share a name');
-  await host.click('#ask-about'); await rename(1, 'Housekeeping'); await click(host, 'Add a team'); await rename(2, 'Food and Beverage'); await shot(host, 'teams-setup');
+  await host.click('#ask-about'); await rename(1, 'Housekeeping'); await click(host, 'Add a team'); await rename(2, 'Food and Beverage'); await host.select('#time', '20'); await host.select('#hint-time', '15'); await host.select('#time', '10');
+  check(await host.$eval('#hint-time', (s) => s.value) === 'half', 'a hint cannot open after the time is up'); await host.select('#time', '45'); await host.select('#hint-time', 'button'); await shot(host, 'teams-setup');
   await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode'));
   const code = await host.$eval('.bigcode', (e) => e.textContent);
   const phones = [];
@@ -103,6 +104,11 @@ try {
   for (let n = 0; n < 2; n++) {
     await Promise.all(phones.map((p) => until(p, () => document.querySelector('.answering'))));
     await until(host, () => window.loops.at(-1) === 17.1);
+    if (!n) {
+      check(await host.$eval('.clock', (c) => Number(c.textContent) > 40), 'the host’s time replaces the question’s own'); await shot(phones[0], 'phone-hint-host'); await shot(host, 'hint-button');
+      check(await phones[0].$eval('#hint', (e) => e.textContent) === 'The host can open a hint', 'the hint waits for the host'); await click(host, 'Open the hint');
+      await until(phones[0], () => document.querySelector('#hint button')?.disabled === false); check(!(await host.$('#give-hint')), 'the host opens the hint, once');
+    }
     // Layla is right, Omar is wrong, and Christopher is right the second time only.
     for (const [i, p] of phones.entries()) await p.evaluate((k) => document.querySelectorAll('.answers button')[k].click(), [0, 1, 1 - n][i]);
     await until(host, () => document.querySelector('.revealed')); await host.evaluate(() => document.querySelector('#next').click());
@@ -119,7 +125,7 @@ try {
   await until(host, () => window.loops.at(-1) === 15.5); check((await host.evaluate(() => window.loops.join())) === '18.5,17.1,18.5,15.5', `each part of the game has its own music, also after a reload (${await host.evaluate(() => window.loops.join())})`); await shot(host, 'teams-end'); await shot(phones[0], 'phone-teams-end');
   await click(host, 'Fun awards'); await until(host, () => document.querySelector('.awards .last')); await new Promise((r) => setTimeout(r, 5200)); await shot(host, 'teams-awards'); await click(host, 'Full results'); await until(host, () => document.querySelectorAll('.results ol li').length === 3); check((await host.$$('.team-scores li')).length === 2, 'full results list teams and players'); await shot(host, 'teams-results');
   await click(host, 'Back to quizzes'); await until(host, () => document.querySelector('.quizzes li')); await pick();
-  check((await host.$$eval('.team-row input', (l) => l.map((x) => x.value))).join() === 'Front Office,Housekeeping,Food and Beverage', 'team names are remembered');
+  check((await host.$$eval('.team-row input', (l) => l.map((x) => x.value))).join() === 'Front Office,Housekeeping,Food and Beverage', 'team names are remembered'); check((await host.$$eval('#time, #hint-time', (l) => l.map((x) => x.value))).join() === '45,button', 'the timing is remembered');
   } else {
 
   // Stands in for the host's Google script.
@@ -222,7 +228,7 @@ try {
   writeFileSync('shots/photo.xlsx', writeSheet({ title: 'Photo round', questions: [{ type: 'quiz', text: 'Who is this?', seconds: 16, note: '', picture: photo, options: [{ text: 'Ana', correct: true }, { text: 'Ben' }] }] }));
   await (await host.$('#import')).uploadFile('shots/photo.xlsx'); await until(host, () => /“Photo round” is ready/.test(document.body.innerText));
   await host.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.innerText.includes('Photo round')).querySelector('.go').click()); await until(host, () => document.querySelector('.modes')); await click(host, 'Open the game');
+  await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.innerText.includes('Photo round')).querySelector('.go').click()); await until(host, () => document.querySelector('.modes')); await host.select('#time', 'own'); await click(host, 'Open the game');
   await until(host, () => document.querySelector('.bigcode'));
   await phones[1].goto(`${base}?code=${await host.$eval('.bigcode', (e) => e.textContent)}`); await until(phones[1], () => document.querySelector('#name')); await click(phones[1], 'Next'); await until(phones[1], () => document.querySelector('#about')); await phones[1].type('#about', 'Early answer'); await click(phones[1], 'I’m in');
   await until(host, () => document.querySelectorAll('.badge').length === 1); await click(host, 'Start the game');

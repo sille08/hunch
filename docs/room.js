@@ -24,7 +24,7 @@ function qrImage(text) {
   return qr.createDataURL(8, 16);
 }
 
-export function openRoom({ quiz, teams, askAbout, saved, onMessage, onStatus }) {
+export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onStatus }) {
   let code = saved?.code ?? String(randomInt(900000) + 100000);
   let peer;
   let ready = false;
@@ -35,7 +35,7 @@ export function openRoom({ quiz, teams, askAbout, saved, onMessage, onStatus }) 
   const onScreen = new Set(); // the same for this tab
 
   const hooks = { onChange: () => update(), onReaction: (p, emoji) => onMessage({ type: 'reaction', emoji, name: p.name, avatar: p.avatar }) };
-  const game = saved ? Game.restore(saved.game, hooks) : new Game(quiz, { ...hooks, teams, askAbout });
+  const game = saved ? Game.restore(saved.game, hooks) : new Game(quiz, { ...hooks, teams, askAbout, timing });
 
   function announce() {
     ready = true;
@@ -192,6 +192,7 @@ export function openRoom({ quiz, teams, askAbout, saved, onMessage, onStatus }) 
 
   const fromHost = {
     next: (m) => game.next(m.step),
+    hint: (m) => game.giveHint(m.step),
     kick(m) {
       const conn = links.get(m.id);
       links.delete(m.id);

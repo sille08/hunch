@@ -245,7 +245,7 @@ function drawHint() {
     app.querySelectorAll('.answers button').forEach((b, i) => (b.disabled = hint.removed.includes(i)));
   } else {
     slot.replaceChildren(h('button', { type: 'button', disabled: hint.state === 'waiting', onclick: () => net.send({ type: 'hint', step: state.step }) },
-      hint.state === 'waiting' ? `Hint opens after ${Math.ceil(state.question.seconds / 2)} seconds` : 'Get a hint for half the points'));
+      hint.state === 'waiting' ? (hint.after ? `Hint opens after ${Math.ceil(hint.after)} seconds` : 'The host can open a hint') : 'Get a hint for half the points'));
   }
 }
 
