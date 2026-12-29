@@ -2,7 +2,7 @@ import test from 'node:test';
 import { avatarSVG, cleanAvatar, randomAvatar } from '../docs/avatar.js';
 import { PEOPLE_PARTS } from '../docs/people.js';
 import assert from 'node:assert/strict';
-import { Game, blurAt, cleanTiming, interleave, peopleQuestions } from '../docs/game.js';
+import { Game, LAST_CALL_MS, blurAt, cleanTiming, interleave, peopleQuestions } from '../docs/game.js';
 import { PROMPTS } from '../docs/prompts.js';
 import { cleanQuiz } from '../docs/quiz.js';
 
@@ -392,8 +392,41 @@ test('the host sets one time for every question, and when the hint opens', (t) =
 });
 
 test('timing that makes no sense falls back to something that does', () => {
-  assert.deepEqual(cleanTiming(), { seconds: null, hint: 'half' });
-  assert.deepEqual(cleanTiming({ seconds: 10, hint: 10 }), { seconds: 10, hint: 'half' }, 'a hint cannot open after the time is up');
-  assert.deepEqual(cleanTiming({ seconds: 2, hint: 5 }), { seconds: null, hint: 'half' });
-  assert.deepEqual(cleanTiming({ seconds: 30, hint: 20 }), { seconds: 30, hint: 20 });
+  assert.deepEqual(cleanTiming(), { seconds: null, hint: 'half', ready: null });
+  assert.deepEqual(cleanTiming({ seconds: 10, hint: 10 }), { seconds: 10, hint: 'half', ready: null }, 'a hint cannot open after the time is up');
+  assert.deepEqual(cleanTiming({ seconds: 2, hint: 5, ready: 5 }), { seconds: null, hint: 'half', ready: null });
+  assert.deepEqual(cleanTiming({ seconds: 30, hint: 20, ready: 300 }), { seconds: 30, hint: 20, ready: 300 });
+});
+
+test('the host starts a clock for getting ready, and the game begins when it runs out', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const g = new Game(quiz(), { timing: { ready: 60 }, now: Date.now });
+  t.after(() => g.destroy());
+  g.startClock('question:0');
+  assert.deepEqual(g.clock(), { left: null, begun: false }, 'only the host starts it');
+  g.startClock(g.step);
+  t.mock.timers.tick(20_000);
+  g.startClock(g.step);
+  assert.equal(g.clock().left, 40_000, 'a second press does not start it again');
+  g.addMinute(g.step);
+  assert.equal(g.hostView().remaining, 100_000);
+
+  const back = Game.restore(JSON.parse(JSON.stringify(g.snapshot())), { now: Date.now });
+  t.after(() => back.destroy());
+  assert.equal(back.clock().left, 100_000, 'a reload keeps the clock');
+  const late = back.join({ realName: 'Real Person', name: 'Ana' });
+  assert.equal(back.playerView(late).remaining, 100_000);
+  t.mock.timers.tick(100_000);
+  assert.equal(back.phase, 'lobby', 'phones get a moment to send what they have');
+  back.addMinute(back.step);
+  assert.equal(back.clock().left, 0, 'too late for more time');
+  t.mock.timers.tick(LAST_CALL_MS);
+  assert.equal(back.phase, 'intro');
+  assert.deepEqual(back.clock(), { left: null, begun: true });
+
+  assert.equal(g.phase, 'lobby', 'nobody joined this one');
+  assert.equal(g.clock().left, null, 'so the host can start the clock again');
+  const free = new Game(quiz(), { now: Date.now });
+  free.startClock(free.step);
+  assert.equal(free.clock().left, null, 'no clock without a limit');
 });

@@ -2,7 +2,7 @@ import { CREATURE_PARTS, cleanAvatar, cleanPhoto, randomAvatar } from './avatar.
 import { playerLink } from './link.js';
 import { PEOPLE_PARTS } from './people.js';
 import { shrinkPhoto } from './photo.js';
-import { addPhoto, avatar, fmt, h, ordinal, realName, shape } from './shared.js';
+import { addPhoto, avatar, fmt, h, minutes, ordinal, realName, shape } from './shared.js';
 import { applyTheme, closeThemes, followHost, themeButton } from './theme.js';
 
 const app = document.getElementById('app');
@@ -33,7 +33,7 @@ function keepSession(value) {
 }
 
 const net = playerLink({
-  hello: () => (session ? { type: 'rejoin', token: session.token } : room ? null : { type: 'look' }),
+  hello: () => (session ? { type: 'rejoin', token: session.token } : { type: room ? 'busy' : 'look' }),
   known: () => !!(session || room),
   onStatus(text) {
     status.hidden = !text;
@@ -43,13 +43,17 @@ const net = playerLink({
     if (m.type === 'room') {
       room = m;
       me.answer = '';
+      me.team = undefined;
       message = '';
+      setClock(m.clock);
       character();
     } else if (m.type === 'joined') keepSession({ code: m.code, token: m.token });
     else if (m.type === 'state') {
       state = m;
+      setClock({ left: m.startsAt ? m.remaining : null });
       play();
     } else if (m.type === 'photo') addPhoto(m.id, m.data);
+    else if (m.type === 'clock') setClock(m);
     else if (m.type === 'theme') followHost(m.color);
     else if (m.type === 'closed') {
       keepSession(null);
@@ -75,9 +79,41 @@ const net = playerLink({
 const problem = () => h('p', { id: 'problem', class: 'problem', role: 'alert' }, message);
 const show = (cls, ...nodes) => {
   app.className = cls;
-  app.replaceChildren(...nodes.flat().filter(Boolean));
+  app.replaceChildren(...nodes.flat().filter(Boolean), ...(cls === 'setup' ? [countdown] : []));
   scrollTo(0, 0);
 };
+
+// ---- the time to get ready ----
+
+const countdown = h('p', { class: 'countdown', role: 'timer', hidden: true });
+let endsAt = null;
+let begun = false;
+
+function setClock(clock) {
+  endsAt = Number.isFinite(clock?.left) ? performance.now() + clock.left : null;
+  begun = !!clock?.begun;
+  showClock();
+}
+
+function showClock() {
+  const left = endsAt === null ? null : endsAt - performance.now();
+  const waiting = state?.phase === 'lobby';
+  countdown.hidden = left === null && !begun;
+  countdown.textContent = begun ? 'The game has started. Finish and join in.'
+    : waiting ? (left > 0 ? `The game starts in ${minutes(left)}` : 'Here we go')
+    : left > 0 ? `${minutes(left)} left, then you join as you are` : 'Time is up. Finish and join in.';
+  if (left === null || left > 0) return;
+  endsAt = null;
+  if (!state) joinNow();
+}
+setInterval(() => endsAt !== null && showClock(), 200);
+
+/** Time is up, so whoever is still busy joins with what they have. Without names or a team they have to finish first. */
+function joinNow() {
+  if (!room || !me.realName.trim() || !me.name.trim() || (room.teams && me.team === undefined)) return;
+  remember();
+  join();
+}
 
 // ---- before the game ----
 
@@ -179,7 +215,7 @@ function character() {
           document.getElementById('problem').textContent = text;
           return document.getElementById(id).focus();
         }
-        localStorage.setItem('hunch-me', JSON.stringify({ name: me.name, realName: me.realName, phrase: me.phrase, avatar: me.avatar, photo: me.photo }));
+        remember();
         message = '';
         room.teams ? pickTeam() : afterTeam();
       },
@@ -200,6 +236,7 @@ function character() {
   );
 }
 
+const remember = () => localStorage.setItem('hunch-me', JSON.stringify({ name: me.name, realName: me.realName, phrase: me.phrase, avatar: me.avatar, photo: me.photo }));
 const afterTeam = () => (room.ask ? aboutYou() : join());
 
 function pickTeam() {
@@ -257,7 +294,7 @@ function play() {
   if (key === shown) return drawHint();
   shown = key;
 
-  if (phase === 'lobby') return card('', `You’re in, ${mine.name}`, 'Look for yourself on the big screen.', team && h('p', { class: `team t${team.color}`, dir: 'auto' }, team.name), themeButton('player'));
+  if (phase === 'lobby') return card('', `You’re in, ${mine.name}`, 'Look for yourself on the big screen.', countdown, team && h('p', { class: `team t${team.color}`, dir: 'auto' }, team.name), themeButton('player'));
   if (phase === 'intro') return show('play', h('div', { class: 'card-main' }, h('p', {}, `Question ${state.number} of ${state.total}`), h('h1', {}, mine.isSubject ? 'Uh-oh. This one is about you.' : q.type === 'people' ? 'This one is about someone here' : 'Look up')));
 
   if (phase === 'question') {

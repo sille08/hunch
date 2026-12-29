@@ -49,6 +49,12 @@ export function shape(i) {
 /** A player's real name, for the final scoreboard. Left out when it is the same as the screen name. */
 export const realName = (p) => (p.realName !== p.name && p.realName) || '';
 
+/** Milliseconds as minutes and seconds, such as 4:05. */
+export const minutes = (ms) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
 export const fmt = (n) => n.toLocaleString('en');
 export const ordinal = (n) => {
   const tens = n % 100;

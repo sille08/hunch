@@ -4,7 +4,7 @@ import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
 import { shrinkPicture } from './photo.js';
 import { MAX_PROMPTS, PEOPLE_ROUNDS, usualSeconds } from './quiz.js';
 import { openRoom, savedRoom } from './room.js';
-import { addPhoto, avatar, fmt, h, realName, shape } from './shared.js';
+import { addPhoto, avatar, fmt, h, minutes, realName, shape } from './shared.js';
 import { changeSound, hurryMusic, music, sound, soundLabel } from './sound.js';
 import { deleteQuiz, exportQuiz, importQuiz, listQuizzes, loadQuiz, saveQuiz } from './store.js';
 import { applyTheme, themeButton } from './theme.js';
@@ -78,7 +78,8 @@ async function library(note = '', good = '') {
 
 const TEAM_COLORS = ['Red', 'Blue', 'Yellow', 'Green', 'Purple', 'Orange']; // .t0 to .t5 in the styles
 const PLAYERS_KEY = 'hunch-players';
-const USUAL_TIMING = { seconds: 30, hint: 'half' };
+const USUAL_TIMING = { seconds: 30, hint: 'half', ready: null };
+const READY_MINUTES = [1, 2, 3, 5, 7, 10, 15];
 const TIMES = [10, 15, 20, 30, 45, 60, 90, 120];
 const HINT_TIMES = [5, 10, 15, 20, 30, 45, 60, 90];
 
@@ -127,6 +128,7 @@ function whoPlays(quiz) {
   const fill = (select, options, value) => select.replaceChildren(...options.map(([v, text]) => h('option', { value: v, selected: v === value }, text)));
   const [time, timeField] = pick('time', 'Time to answer', (v) => setTiming({ ...choice.timing, seconds: Number(v) || null }));
   const [hint, hintField] = pick('hint-time', 'Hint opens', (v) => setTiming({ ...choice.timing, hint: Number(v) || v }));
+  const [ready, readyField] = pick('ready-time', 'Time to get ready', (v) => setTiming({ ...choice.timing, ready: Number(v) * 60 || null }));
   function setTiming(timing) {
     const { seconds } = (choice.timing = cleanTiming(timing));
     fill(time, [...TIMES.map((s) => [s, `${s} seconds for every question`]), ['own', 'Each question’s own time']], seconds ?? 'own');
@@ -135,6 +137,7 @@ function whoPlays(quiz) {
       ...HINT_TIMES.filter((s) => s < seconds && s !== seconds / 2).map((s) => [s, `After ${s} seconds`]),
       ['button', 'When I press a button'], ['off', 'Never, no hints'],
     ], choice.timing.hint);
+    fill(ready, [['none', 'No limit, I start the game'], ...READY_MINUTES.map((m) => [m, m === 1 ? '1 minute' : `${m} minutes`])], choice.timing.ready ? choice.timing.ready / 60 : 'none');
   }
   setTiming(choice.timing);
 
@@ -159,7 +162,8 @@ function whoPlays(quiz) {
     h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Who is playing?' },
       mode(false, 'Individuals', 'Everyone plays for themselves.'), mode(true, 'Teams', 'Shifts or departments compete.')),
     teams,
-    h('fieldset', { class: 'timing' }, h('legend', {}, 'Timing'), timeField, hintField),
+    h('fieldset', { class: 'timing' }, h('legend', {}, 'Timing'), readyField, timeField, hintField,
+      h('p', {}, 'Getting ready means making an avatar and answering the question about themselves. You start that clock when people have scanned the code, and the game begins when it runs out.')),
     h('label', { class: 'mode' },
       h('input', { type: 'checkbox', id: 'ask-about', checked: choice.askAbout, onchange: (e) => (choice.askAbout = e.target.checked) }),
       h('span', {}, h('strong', {}, 'Ask players about themselves'), 'Each player gets a different question when they join. The game mixes “who said this?” questions from the answers.')),
@@ -490,9 +494,17 @@ const VIEWS = {
         h('p', { class: 'bigcode', 'aria-label': `Game code ${room.code}` }, room.code.slice(0, 3), h('span', {}, room.code.slice(3))),
         h('img', { src: room.qr, alt: 'QR code that opens the join page', width: 240, height: 240 }),
         h('p', {}, 'or scan with your phone')),
-      h('h1', { id: 'count' }), h('ul', { class: 'side' }), h('ul', { class: 'side' }),
-      bar(next('Start the game')));
+      h('h1', {}, h('span', { id: 'count' }), h('span', { id: 'ready', role: 'timer', hidden: true })), h('ul', { class: 'side' }), h('ul', { class: 'side' }),
+      bar(h('button', { type: 'button', id: 'clock' }), next('Start the game')));
     music('lobby');
+    let last;
+    ticker = setInterval(() => {
+      if (!state.startsAt) return;
+      const left = Math.max(0, Math.ceil((startsAt - performance.now()) / 1000));
+      showReady();
+      if (left !== last && left <= 5 && left > 0) sound('tick');
+      last = left;
+    }, 200);
   },
   intro() {
     const q = state.question;
@@ -630,6 +642,29 @@ function options(q) {
       o.avatar ? avatar(o.avatar) : shape(i), h('span', { dir: 'auto' }, o.text), reveal && h('b', {}, o.count))));
 }
 
+let startsAt = 0; // when the time to get ready runs out, on this tab's own clock
+
+/** The time to get ready: how long it will be, or how much is left. */
+function showReady() {
+  const left = startsAt - performance.now();
+  const slot = document.getElementById('ready');
+  slot.hidden = !state.ready;
+  slot.textContent = !state.startsAt ? `${minutes(state.ready * 1000)} to get ready` : left > 0 ? `Starts in ${minutes(left)}` : 'Time is up';
+  slot.classList.toggle('hurry', !!state.startsAt && left <= 10_000);
+}
+
+function drawReady() {
+  startsAt = performance.now() + state.remaining;
+  showReady();
+  const button = document.getElementById('clock');
+  const running = !!state.startsAt;
+  button.hidden = !state.ready;
+  button.textContent = running ? 'Add a minute' : 'Start the clock';
+  button.onclick = () => net.send({ type: running ? 'minute' : 'clock', step: state.step });
+  button.classList.toggle('go', !running);
+  document.getElementById('next').classList.toggle('go', running || !state.ready);
+}
+
 function draw() {
   if (state.step !== shown) {
     shown = state.step;
@@ -640,6 +675,7 @@ function draw() {
     const n = state.players.length;
     document.getElementById('count').textContent = n ? `${n} ${n === 1 ? 'person' : 'people'} here` : 'Waiting for the first brave soul';
     document.getElementById('next').disabled = !n;
+    drawReady();
     const ids = state.players.map((p) => p.id);
     const badges = (players) => players.map((p) => {
       const b = badge(p);
