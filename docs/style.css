@@ -177,15 +177,24 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 .bar span { margin-right: auto; font-weight: 700; overflow-wrap: anywhere; }
 .bar .go { font-size: 20px; padding: 14px 28px; }
 
-.lobby { grid-template: 1fr auto / minmax(280px, 30vw) 1fr; }
-.lobby .bar { grid-column: 1 / -1; }
+/* The code sits in the middle, with the players on both sides of it. */
+.lobby { grid-template: auto 1fr auto / minmax(0, 1fr) minmax(280px, 30vw) minmax(0, 1fr); }
+.lobby h1, .lobby .bar { grid-column: 1 / -1; }
+.lobby h1 { text-align: center; }
 .ticket { background: var(--accent); color: var(--accent-text); border-radius: 28px; padding: 24px; display: grid; justify-items: center; align-content: center; gap: 12px; text-align: center; font-size: clamp(17px, 1.5vw, 24px); }
 .ticket strong { display: block; font-size: 1.15em; overflow-wrap: anywhere; }
 .bigcode { font: 400 clamp(52px, 6.4vw, 118px)/1 var(--title); }
 .bigcode span { margin-left: .18em; }
 .ticket img { width: min(100%, 15vw); min-width: 170px; height: auto; border-radius: 14px; }
-.people { display: grid; align-content: start; gap: 24px; }
-#badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(120px, 11vw, 190px), 1fr)); gap: 16px; }
+.side { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(104px, 8.6vw, 170px), 1fr)); gap: 14px; align-content: start; }
+.side:has(.crew-list) { grid-template-columns: 1fr; }
+/* A full room scrolls inside the lists, so the code and the start button stay in view. */
+@media (min-width: 761px) {
+  .lobby h1 { grid-row: 1; }
+  .ticket { grid-area: 2 / 2; }
+  .side { grid-area: 2 / 1; contain: size; overflow-y: auto; }
+  .side + .side { grid-column: 3; }
+}
 .badge button { width: 100%; padding: 0; border-radius: 16px; overflow: hidden; background: var(--white); display: grid; justify-items: center; }
 .badge small { background: var(--blue); color: var(--white); width: 100%; padding: 6px; font-size: 14px; }
 .badge .avatar { width: 62%; margin-top: 12px; }
@@ -195,13 +204,6 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 .badge.away { opacity: .4; }
 .badge.new { animation: pop .4s cubic-bezier(.3, 1.6, .6, 1); }
 
-.by-team#badges { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); align-items: start; }
-/* A full room scrolls inside the team list, so the code and the start button stay in view. */
-@media (min-width: 761px) {
-  .lobby:has(.by-team) { height: 100%; grid-template-rows: minmax(0, 1fr) auto; }
-  .lobby:has(.by-team) .people { grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
-  .by-team#badges { grid-auto-rows: max-content; overflow-y: auto; }
-}
 .crew-list { background: var(--pale); border-radius: 18px; overflow: hidden; }
 .crew-list h2 { display: flex; justify-content: space-between; gap: 12px; padding: 10px 16px; }
 .crew-list ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; padding: 8px; min-height: 56px; }
