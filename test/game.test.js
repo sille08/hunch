@@ -392,10 +392,10 @@ test('the host sets one time for every question, and when the hint opens', (t) =
 });
 
 test('timing that makes no sense falls back to something that does', () => {
-  assert.deepEqual(cleanTiming(), { seconds: null, hint: 'half', ready: null });
-  assert.deepEqual(cleanTiming({ seconds: 10, hint: 10 }), { seconds: 10, hint: 'half', ready: null }, 'a hint cannot open after the time is up');
-  assert.deepEqual(cleanTiming({ seconds: 2, hint: 5, ready: 5 }), { seconds: null, hint: 'half', ready: null });
-  assert.deepEqual(cleanTiming({ seconds: 30, hint: 20, ready: 300 }), { seconds: 30, hint: 20, ready: 300 });
+  assert.deepEqual(cleanTiming(), { seconds: null, hint: 'half', ready: null, auto: null });
+  assert.deepEqual(cleanTiming({ seconds: 10, hint: 10 }), { seconds: 10, hint: 'half', ready: null, auto: null }, 'a hint cannot open after the time is up');
+  assert.deepEqual(cleanTiming({ seconds: 2, hint: 5, ready: 5, auto: 1 }), { seconds: null, hint: 'half', ready: null, auto: null });
+  assert.deepEqual(cleanTiming({ seconds: 30, hint: 20, ready: 300, auto: 8 }), { seconds: 30, hint: 20, ready: 300, auto: 8 });
 });
 
 test('the host starts a clock for getting ready, and the game begins when it runs out', (t) => {
@@ -429,4 +429,67 @@ test('the host starts a clock for getting ready, and the game begins when it run
   const free = new Game(quiz(), { now: Date.now });
   free.startClock(free.step);
   assert.equal(free.clock().left, null, 'no clock without a limit');
+});
+
+test('an automatic game moves on by itself, and the host can pause it or go sooner', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const q = quiz();
+  q.questions.push({ ...q.questions[1], type: 'poll' });
+  const g = new Game(q, { timing: { auto: 5 }, now: Date.now });
+  t.after(() => g.destroy());
+  const ana = g.join({ realName: 'Real Person', name: 'Ana' });
+  const play = (game, p) => (game.openQuestion(), game.answer(p, 0, game.step));
+  g.next(g.step);
+  assert.equal(g.hostView().moves, undefined, 'nothing to count while a question is open');
+  play(g, ana);
+  assert.equal(g.hostView().moves, 5000);
+  assert.equal(g.playerView(ana).moves, undefined);
+  t.mock.timers.tick(5000);
+  assert.equal(g.step, 'board:0');
+  g.pause('reveal:0');
+  assert.equal(g.hostView().moves, 5000, 'a late press does not pause the next screen');
+  t.mock.timers.tick(5000);
+  assert.equal(g.step, 'intro:1');
+
+  play(g, ana);
+  g.pause(g.step);
+  t.mock.timers.tick(60_000);
+  assert.equal(g.step, 'reveal:1', 'a paused screen stays');
+  const paused = Game.restore(JSON.parse(JSON.stringify(g.snapshot())), { now: Date.now });
+  t.after(() => paused.destroy());
+  t.mock.timers.tick(60_000);
+  assert.equal(paused.step, 'reveal:1', 'also after a reload');
+  g.next(g.step);
+  assert.equal(g.hostView().moves, 5000, 'the button carries on, and the next screen is automatic again');
+  t.mock.timers.tick(3000);
+
+  const back = Game.restore(JSON.parse(JSON.stringify(g.snapshot())), { now: Date.now });
+  t.after(() => back.destroy());
+  g.destroy();
+  assert.equal(back.hostView().moves, 5000, 'a reload gives phones time to come back');
+  t.mock.timers.tick(5000);
+  assert.equal(back.step, 'board:1', 'nobody is connected, so it waits');
+  assert.equal(back.hostView().moves, undefined);
+  const again = back.byToken(ana.token);
+  back.setConnected(again, true);
+  back.next(back.step);
+  play(back, again);
+  assert.equal(back.step, 'reveal:2');
+  t.mock.timers.tick(5000);
+  assert.equal(back.phase, 'end', 'a poll has no scores to show');
+  t.mock.timers.tick(60_000);
+  assert.equal(back.phase, 'end');
+});
+
+test('without the automatic choice, only the host moves on', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const g = new Game(quiz(), { now: Date.now });
+  t.after(() => g.destroy());
+  const ana = g.join({ realName: 'Real Person', name: 'Ana' });
+  g.next(g.step);
+  g.openQuestion();
+  g.answer(ana, 0, g.step);
+  t.mock.timers.tick(600_000);
+  assert.equal(g.step, 'reveal:0');
+  assert.equal(g.hostView().moves, undefined);
 });

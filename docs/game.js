@@ -101,13 +101,14 @@ export function peopleQuestions(players, rounds, rand = randomInt) {
 /**
  * How the host times one game. `seconds` is the time for every question, or null for each question's own time. `hint` is when
  * the hint opens: 'half' way through, after a number of seconds, when the host presses a 'button', or 'off'. `ready` is how
- * many seconds players get to make their avatar and answer their question, or null when only the host starts the game.
+ * many seconds players get to make their avatar and answer their question, or null when only the host starts the game. `auto`
+ * is how many seconds the answer and the scores each stay up before the game moves on, or null when the host presses a button.
  */
-export function cleanTiming({ seconds, hint, ready } = {}) {
+export function cleanTiming({ seconds, hint, ready, auto } = {}) {
   const same = Number.isInteger(seconds) && seconds >= 5 && seconds <= 120 ? seconds : null;
   // A number needs one time for every question, or it could come after a short question has ended.
   const fits = ['button', 'off'].includes(hint) || (same && Number.isInteger(hint) && hint > 0 && hint < same);
-  return { seconds: same, hint: fits ? hint : 'half', ready: Number.isInteger(ready) && ready >= 30 && ready <= 1800 ? ready : null };
+  return { seconds: same, hint: fits ? hint : 'half', ready: Number.isInteger(ready) && ready >= 30 && ready <= 1800 ? ready : null, auto: Number.isInteger(auto) && auto >= 3 && auto <= 60 ? auto : null };
 }
 
 /** Whether a question has a hint to give: its own, or wrong answers to take away. */
@@ -141,6 +142,7 @@ export class Game {
     this.photos = new Map(); // player id -> photo. An avatar only carries the id, because photos are large.
     this.phase = 'lobby';
     this.startsAt = null; // when the time to get ready runs out, once the host has started that clock
+    this.movesAt = null; // when the answer or the scores give way to the next screen by themselves
     this.questions = [];
     this.index = -1;
     this.answers = new Map();
@@ -150,10 +152,10 @@ export class Game {
   // ---- surviving a reload ----
 
   snapshot() {
-    const { id, timing, startsAt, pool, started, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed } = this;
+    const { id, timing, startsAt, movesAt, pool, started, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed } = this;
     // Once the game starts `questions` holds everything, and pictures are too large to save twice.
     const quiz = phase === 'lobby' ? this.quiz : { ...this.quiz, questions: [] };
-    return { id, timing, startsAt, pool, started, quiz, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed, hinted: [...this.hinted], players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
+    return { id, timing, startsAt, movesAt, pool, started, quiz, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed, hinted: [...this.hinted], players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
   }
 
   static restore({ players, photos, answers, gains, hinted = [], ...rest }, options) {
@@ -168,6 +170,7 @@ export class Game {
     if (g.phase === 'intro') g.timer = setTimeout(() => g.openQuestion(), left);
     if (g.phase === 'question') g.timer = setTimeout(() => g.closeQuestion(), left);
     if (g.phase === 'question') g.waitForHints();
+    if (g.movesAt) g.waitToMove(); // From the start again, so phones have time to reconnect.
     return g;
   }
 
@@ -262,6 +265,24 @@ export class Game {
     else if (this.phase === 'board') this.nextQuestion();
   }
 
+  /** In an automatic game, moves on after a while. The host can still press the button sooner. */
+  waitToMove() {
+    clearTimeout(this.timer);
+    const { auto } = this.timing;
+    this.movesAt = auto && this.now() + auto * 1000;
+    if (!auto) return;
+    // With no phones connected the game waits for the host, so a network problem cannot use up the questions.
+    this.timer = setTimeout(() => ([...this.players.values()].some((p) => p.connected) ? this.next(this.step) : this.pause(this.step)), auto * 1000);
+  }
+
+  /** The host wants to talk about this screen, so it stays until they press the button. */
+  pause(step) {
+    if (step !== this.step || !this.movesAt) return;
+    clearTimeout(this.timer);
+    this.movesAt = null;
+    this.changed();
+  }
+
   /** Starts the clock for getting ready. The game begins by itself when it runs out. */
   startClock(step) {
     if (step !== this.step || this.phase !== 'lobby' || this.startsAt || !this.timing.ready) return;
@@ -308,6 +329,7 @@ export class Game {
 
   nextQuestion() {
     clearTimeout(this.timer);
+    this.movesAt = null;
     do this.index++;
     while (this.question?.subject && !this.players.has(this.question.subject));
     this.answers = new Map();
@@ -418,6 +440,7 @@ export class Game {
     clearTimeout(this.hintTimer);
     this.phase = 'reveal';
     if (this.question.type !== 'poll') this.scoreQuestion();
+    this.waitToMove();
     this.changed();
   }
 
@@ -491,6 +514,7 @@ export class Game {
 
   showBoard() {
     this.phase = 'board';
+    this.waitToMove();
     this.changed();
   }
 
@@ -624,6 +648,7 @@ export class Game {
       })),
       ready: this.phase === 'lobby' ? this.timing.ready : undefined,
       hintButton: this.hasHint && this.timing.hint === 'button' && !this.hintsOpen,
+      moves: this.movesAt ? Math.max(0, this.movesAt - this.now()) : undefined,
       answered: this.answers.size,
       guessers: this.guessers().filter((p) => p.connected || this.answers.has(p.id)).length,
       last: this.index >= this.questions.length - 1,

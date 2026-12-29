@@ -78,8 +78,9 @@ async function library(note = '', good = '') {
 
 const TEAM_COLORS = ['Red', 'Blue', 'Yellow', 'Green', 'Purple', 'Orange']; // .t0 to .t5 in the styles
 const PLAYERS_KEY = 'hunch-players';
-const USUAL_TIMING = { seconds: 30, hint: 'half', ready: null };
+const USUAL_TIMING = { seconds: 30, hint: 'half', ready: null, auto: null };
 const READY_MINUTES = [1, 2, 3, 5, 7, 10, 15];
+const AUTO_TIMES = [5, 8, 10, 15, 20, 30];
 const TIMES = [10, 15, 20, 30, 45, 60, 90, 120];
 const HINT_TIMES = [5, 10, 15, 20, 30, 45, 60, 90];
 
@@ -129,6 +130,7 @@ function whoPlays(quiz) {
   const [time, timeField] = pick('time', 'Time to answer', (v) => setTiming({ ...choice.timing, seconds: Number(v) || null }));
   const [hint, hintField] = pick('hint-time', 'Hint opens', (v) => setTiming({ ...choice.timing, hint: Number(v) || v }));
   const [ready, readyField] = pick('ready-time', 'Time to get ready', (v) => setTiming({ ...choice.timing, ready: Number(v) * 60 || null }));
+  const [auto, autoField] = pick('auto-next', 'Next question', (v) => setTiming({ ...choice.timing, auto: Number(v) || null }));
   function setTiming(timing) {
     const { seconds } = (choice.timing = cleanTiming(timing));
     fill(time, [...TIMES.map((s) => [s, `${s} seconds for every question`]), ['own', 'Each question’s own time']], seconds ?? 'own');
@@ -138,6 +140,7 @@ function whoPlays(quiz) {
       ['button', 'When I press a button'], ['off', 'Never, no hints'],
     ], choice.timing.hint);
     fill(ready, [['none', 'No limit, I start the game'], ...READY_MINUTES.map((m) => [m, m === 1 ? '1 minute' : `${m} minutes`])], choice.timing.ready ? choice.timing.ready / 60 : 'none');
+    fill(auto, [['none', 'When I press a button'], ...AUTO_TIMES.map((s) => [s, `Automatically, ${s} seconds a screen`])], choice.timing.auto ?? 'none');
   }
   setTiming(choice.timing);
 
@@ -162,8 +165,9 @@ function whoPlays(quiz) {
     h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Who is playing?' },
       mode(false, 'Individuals', 'Everyone plays for themselves.'), mode(true, 'Teams', 'Shifts or departments compete.')),
     teams,
-    h('fieldset', { class: 'timing' }, h('legend', {}, 'Timing'), readyField, timeField, hintField,
-      h('p', {}, 'Getting ready means making an avatar and answering the question about themselves. You start that clock when people have scanned the code, and the game begins when it runs out.')),
+    h('fieldset', { class: 'timing' }, h('legend', {}, 'Timing'), readyField, timeField, hintField, autoField,
+      h('p', {}, 'Getting ready means making an avatar and answering the question about themselves. You start that clock when people have scanned the code, and the game begins when it runs out.'),
+      h('p', {}, 'An automatic game shows the answer and then the scores for that long each. You can still pause it or move on sooner.')),
     h('label', { class: 'mode' },
       h('input', { type: 'checkbox', id: 'ask-about', checked: choice.askAbout, onchange: (e) => (choice.askAbout = e.target.checked) }),
       h('span', {}, h('strong', {}, 'Ask players about themselves'), 'Each player gets a different question when they join. The game mixes “who said this?” questions from the answers.')),
@@ -550,7 +554,7 @@ const VIEWS = {
     const who = q.type === 'people' && q.about;
     show('stage asking revealed', heading(q),
       h('div', { class: 'middle' }, who && avatar(who.avatar, 'huge'), picture(q), (who || q.note) && h('p', { class: 'note', dir: 'auto' }, who ? (q.format === 'who' ? `It was ${who.name}!` : `${who.name} said “${q.options.find((o) => o.correct).text}”`) : q.note)),
-      options(q), bar(next(q.type !== 'poll' ? 'Show the scores' : state.last ? 'Show the winners' : 'Next question')));
+      options(q), bar(...moveOn(q.type !== 'poll' ? 'Show the scores' : state.last ? 'Show the winners' : 'Next question')));
     music(null);
     // The clock and this screen can disagree by a moment. The second sound waits for the first.
     revealSounds(q, state.number, performance.now() > closesAt - 250).forEach((name, i) => sound(name, i * 1.1));
@@ -568,7 +572,7 @@ const VIEWS = {
             p.rank === 1 && p.score > 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : p.streak > 2 ? h('em', {}, `${p.streak} in a row`) : p.prevRank > p.rank ? h('em', {}, `Up ${p.prevRank - p.rank}`) : ''),
           h('i', { style: `width:${(100 * p.score) / best}%` })),
         h('span', {}, fmt(p.score), p.gain ? h('small', {}, `+${fmt(p.gain)}`) : '')))),
-      bar(next(state.last ? 'Show the winners' : 'Next question')));
+      bar(...moveOn(state.last ? 'Show the winners' : 'Next question')));
   },
   end() {
     music('party', celebrated ? 0 : 2.6); // after the fanfare
@@ -608,7 +612,7 @@ function teamBoard() {
         h('p', {}, h('strong', { dir: 'auto' }, t.name), t.prevRank > t.rank && h('em', {}, `Up ${t.prevRank - t.rank}`), t.best[0] && h('em', { dir: 'auto' }, `Top player: ${t.best[0].name}`)),
         h('i', { class: `t${t.color}`, style: `width:${(100 * t.score) / best}%` })),
       h('span', {}, fmt(t.score), t.gain ? h('small', {}, `+${fmt(t.gain)}`) : '')))),
-    bar(next(state.last ? 'Show the winners' : 'Next question')));
+    bar(...moveOn(state.last ? 'Show the winners' : 'Next question')));
 }
 
 const go = (screen, label) => h('button', { type: 'button', id: 'next', class: 'go', onclick: () => ((endScreen = screen), VIEWS.end()) }, label);
@@ -665,10 +669,26 @@ function drawReady() {
   document.getElementById('next').classList.toggle('go', running || !state.ready);
 }
 
+let movesAt = 0; // when an automatic game moves on, on this tab's own clock
+
+/** The buttons under the answer and the scores. In an automatic game the big one counts down, and the other stops it. */
+function moveOn(label) {
+  return [h('button', { type: 'button', id: 'pause', hidden: true, onclick: () => net.send({ type: 'pause', step: state.step }) }, 'Pause'), next(label, { 'data-label': label })];
+}
+
+function showMoves() {
+  const running = state.moves !== undefined; // no longer, once it is paused
+  const button = document.getElementById('next');
+  const { label } = button.dataset;
+  document.getElementById('pause').hidden = !running;
+  button.textContent = running ? `${label} in ${Math.max(1, Math.ceil((movesAt - performance.now()) / 1000))}` : label;
+}
+
 function draw() {
   if (state.step !== shown) {
     shown = state.step;
     VIEWS[state.phase]();
+    if (state.moves !== undefined) ticker = setInterval(showMoves, 200);
   }
   // Small updates that must not restart the screen's animations.
   if (state.phase === 'lobby') {
@@ -693,6 +713,10 @@ function draw() {
     right.replaceChildren(...items.filter((_, i) => !onLeft(i)));
     if (ids.some((id) => !seen.has(id))) sound('join');
     seen = new Set(ids);
+  }
+  if (['reveal', 'board'].includes(state.phase)) {
+    movesAt = performance.now() + state.moves;
+    showMoves();
   }
   if (state.phase === 'question') document.getElementById('tally').textContent = `${state.answered}/${state.guessers}`;
 }
