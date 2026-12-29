@@ -166,7 +166,7 @@ function whoPlays(quiz) {
       mode(false, 'Individuals', 'Everyone plays for themselves.'), mode(true, 'Teams', 'Shifts or departments compete.')),
     teams,
     h('fieldset', { class: 'timing' }, h('legend', {}, 'Timing'), readyField, timeField, hintField, autoField,
-      h('p', {}, 'Getting ready means making an avatar and answering the question about themselves. You start that clock when people have scanned the code, and the game begins when it runs out.'),
+      h('p', {}, 'Getting ready means making an avatar and answering the question about themselves. You start that clock when people have scanned the code, and the game begins when it runs out. If everyone is ready sooner, press “Start now”.'),
       h('p', {}, 'The scores come by themselves after each question. An automatic game then shows them for that long. You can still pause it or move on sooner.')),
     h('label', { class: 'mode' },
       h('input', { type: 'checkbox', id: 'ask-about', checked: choice.askAbout, onchange: (e) => (choice.askAbout = e.target.checked) }),
@@ -657,6 +657,17 @@ function showReady() {
   slot.classList.toggle('hurry', !!state.startsAt && left <= 10_000);
 }
 
+/** Who is here, and who the host may want to wait for before starting. */
+function whoIsReady() {
+  const n = state.players.length;
+  const on = state.players.filter((p) => p.connected).length;
+  if (state.waiting) return on ? `${on} ready, ${state.waiting} not yet` : `${state.waiting} getting ready`;
+  if (!n) return 'Waiting for the first brave soul';
+  if (on < n) return `${on} ready, ${n - on} disconnected`;
+  if (state.startsAt) return n === 1 ? '1 person is ready' : `All ${n} are ready`;
+  return `${n} ${n === 1 ? 'person' : 'people'} here`;
+}
+
 function drawReady() {
   startsAt = performance.now() + state.remaining;
   showReady();
@@ -666,7 +677,9 @@ function drawReady() {
   button.textContent = running ? 'Add a minute' : 'Start the clock';
   button.onclick = () => net.send({ type: running ? 'minute' : 'clock', step: state.step });
   button.classList.toggle('go', !running);
-  document.getElementById('next').classList.toggle('go', running || !state.ready);
+  const start = document.getElementById('next');
+  start.classList.toggle('go', running || !state.ready);
+  start.textContent = running ? 'Start now' : 'Start the game'; // The host need not wait for the clock.
 }
 
 let movesAt = 0; // when an automatic game moves on, on this tab's own clock
@@ -697,9 +710,8 @@ function draw() {
   }
   // Small updates that must not restart the screen's animations.
   if (state.phase === 'lobby') {
-    const n = state.players.length;
-    document.getElementById('count').textContent = n ? `${n} ${n === 1 ? 'person' : 'people'} here` : 'Waiting for the first brave soul';
-    document.getElementById('next').disabled = !n;
+    document.getElementById('count').textContent = whoIsReady();
+    document.getElementById('next').disabled = !state.players.length;
     drawReady();
     const ids = state.players.map((p) => p.id);
     const badges = (players) => players.map((p) => {

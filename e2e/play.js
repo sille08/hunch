@@ -138,12 +138,21 @@ try {
   await click(a, 'Next'); await until(a, () => document.querySelector('#about')); await click(a, 'I’m in'); await until(a, () => document.querySelector('.card-main')); await click(b, 'Next'); await until(b, () => document.querySelector('#about')); await b.type('#about', 'Pilot');
   await until(host, () => document.querySelectorAll('.badge').length === 1); check(await a.$eval('.countdown', (e) => e.hidden), 'phones show no time before the clock starts'); await shot(host, 'ready-lobby-before');
   await click(host, 'Start the clock'); await shows(a, '.countdown', 'The game starts in 0:'); await shows(b, '.countdown', 'left, then you join'); await shows(c, '.countdown', 'left, then you join');
+  await shows(host, '#count', '^1 ready, 2 not yet$'); check(true, 'the host sees who is still getting ready');
   await new Promise((r) => setTimeout(r, 600)); await shot(host, 'ready-lobby'); await shot(a, 'ready-phone-in'); await shot(b, 'ready-phone-about'); await shot(c, 'ready-phone-maker');
   await host.reload(); await shows(host, '#ready', '^Starts in 0:'); check(true, 'a host reload keeps the clock');
   await host.waitForFunction(() => document.querySelector('.intro, .asking'), { timeout: 40000 }); check(true, 'the game starts by itself');
   await until(b, () => /Look up|about someone|about you|Yes/.test(document.body.innerText)); check(true, 'a player who was still typing is in');
   await shows(c, '.countdown', 'The game has started'); await shot(c, 'ready-phone-late'); await c.type('#real-name', 'Noor Hassan'); await c.type('#name', 'Noor'); await click(c, 'Next'); await until(c, () => document.querySelector('#about')); await click(c, 'I’m in'); await until(c, () => document.querySelector('.play')); check(true, 'a player without a name can still join after the start');
   check(await host.evaluate(() => JSON.parse(sessionStorage.getItem('hunch-room')).game.players.find((p) => p.name === 'Omar').about.answer) === 'Pilot', 'their answer is kept');
+  // Everyone is ready long before the clock runs out.
+  await click(host, 'End game'); await until(host, () => document.querySelector('.quizzes li')); await setup(); await host.select('#ready-time', '1'); await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode')); const second = await host.$eval('.bigcode', (e) => e.textContent);
+  const early = []; for (const name of ['Sara', 'Ali']) { const p = await page(name, 375, 667, true); await p.goto(`${base}?code=${second}`); await until(p, () => document.querySelector('#name')); await p.type('#real-name', `${name} Hassan`); await p.type('#name', name); await click(p, 'Next'); await until(p, () => document.querySelector('#about')); early.push(p); }
+  const left = await page('Left', 375, 667, true); await left.goto(`${base}?code=${second}`); await until(left, () => document.querySelector('#name'));
+  await click(host, 'Start the clock'); await shows(host, '#count', '^3 getting ready$'); check(await host.$eval('#next', (b) => b.disabled), 'the game cannot start with nobody in it'); await click(early[0], 'I’m in'); await shows(host, '#count', '^1 ready, 2 not yet$');
+  await left.close(); await shows(host, '#count', '^1 ready, 1 not yet$'); check(true, 'a phone that leaves the join page stops counting');
+  await click(early[1], 'I’m in'); await shows(host, '#count', '^All 2 are ready$'); await new Promise((r) => setTimeout(r, 600)); await shot(host, 'ready-everyone');
+  await click(host, 'Start now'); await host.waitForFunction(() => document.querySelector('.intro, .asking'), { timeout: 5000 }); check(true, 'the host starts before the clock runs out');
   } else if (part === 'auto') {
   const ask = (text) => ({ text, seconds: 60, options: [{ text: 'Yes', correct: true }, { text: 'No' }] });
   writeFileSync('shots/auto.json', JSON.stringify({ title: 'Auto', questions: [{ ...ask('One?'), note: 'Everyone knows' }, ask('Two?')] })); await (await host.$('#import')).uploadFile('shots/auto.json'); await until(host, () => /“Auto” is ready/.test(document.body.innerText));
