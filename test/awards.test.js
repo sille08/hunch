@@ -65,11 +65,10 @@ test('last place skips anyone who never answered, and nobody is last when everyo
 test('with many awards to give, those for someone new are kept', (t) => {
   const { g, players: [ana, ben, cat] } = play(t, ['Ana', 'Ben', 'Cat', 'Dan'], ROUNDS);
   Object.assign(ben.stats, { fooled: 3, peopleRight: 3 });
-  ana.stats.reactions = 9;
-  cat.stats.leastLeft = null;
-  ben.stats.leastLeft = 500;
+  ana.stats.leastLeft = 500;
+  ben.stats.leastLeft = cat.stats.leastLeft = null;
   const kept = g.pickAwards();
   assert.equal(kept.length, 6);
-  assert.ok(kept.some((a) => a.title === 'Loudest in the room'), 'Ana’s only award stays');
+  assert.ok(kept.some((a) => a.title === 'Cutting it close'), 'Ana’s only award stays');
   assert.equal(kept.at(-1).last, true);
 });

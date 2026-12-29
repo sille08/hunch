@@ -35,7 +35,7 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
   const pictured = new WeakMap(); // connection -> ids of photos it already has
   const onScreen = new Set(); // the same for this tab
 
-  const hooks = { onChange: () => update(), onReaction: (p, emoji) => onMessage({ type: 'reaction', emoji, name: p.name, avatar: p.avatar }) };
+  const hooks = { onChange: () => update() };
   const game = saved ? Game.restore(saved.game, hooks) : new Game(quiz, { ...hooks, teams, askAbout, timing });
 
   function announce() {
@@ -122,7 +122,6 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
     },
     answer: (conn, m) => conn.player && game.answer(conn.player, m.choice, m.step),
     hint: (conn, m) => conn.player && game.hint(conn.player, m.step),
-    react: (conn, m) => conn.player && game.react(conn.player, m.emoji),
   };
 
   function welcome(conn) {

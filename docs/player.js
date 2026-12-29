@@ -6,7 +6,6 @@ import { applyTheme, closeThemes, followHost, themeButton } from './theme.js';
 
 const app = document.getElementById('app');
 const status = document.getElementById('status');
-const REACTIONS = ['👏', '😂', '🔥', '😱', '❤️', '🤔'];
 
 const read = (store, key) => {
   try {
@@ -225,20 +224,9 @@ const join = () => net.send({ type: 'join', name: me.name, realName: me.realName
 
 // ---- during the game ----
 
-const reactions = () =>
-  h('div', { class: 'reactions', role: 'group', 'aria-label': 'React on the big screen' },
-    REACTIONS.map((emoji) => h('button', {
-      type: 'button',
-      onclick(e) {
-        net.send({ type: 'react', emoji });
-        e.currentTarget.animate?.([{ transform: 'scale(1.35)' }, { transform: 'none' }], 200);
-      },
-    }, emoji)));
-
 const card = (cls, title, detail, ...rest) =>
   show(`play ${cls}`,
-    h('div', { class: 'card-main' }, avatar(state.me.avatar), h('h1', { dir: 'auto' }, title), detail && h('p', { dir: 'auto' }, detail), ...rest),
-    reactions());
+    h('div', { class: 'card-main' }, avatar(state.me.avatar), h('h1', { dir: 'auto' }, title), detail && h('p', { dir: 'auto' }, detail), ...rest));
 
 /** The hint opens while the answers are on screen, so it is filled in without redrawing them under a thumb. */
 function drawHint() {
@@ -261,7 +249,7 @@ function play() {
   if (key === shown) return drawHint();
   shown = key;
 
-  if (phase === 'lobby') return card('', `You’re in, ${mine.name}`, 'Look for yourself on the big screen. Tap below to make some noise.', team && h('p', { class: `team t${team.color}`, dir: 'auto' }, team.name), themeButton('player'));
+  if (phase === 'lobby') return card('', `You’re in, ${mine.name}`, 'Look for yourself on the big screen.', team && h('p', { class: `team t${team.color}`, dir: 'auto' }, team.name), themeButton('player'));
   if (phase === 'intro') return show('play', h('div', { class: 'card-main' }, h('p', {}, `Question ${state.number} of ${state.total}`), h('h1', {}, mine.isSubject ? 'Uh-oh. This one is about you.' : q.type === 'people' ? 'This one is about someone here' : 'Look up')));
 
   if (phase === 'question') {

@@ -12,7 +12,6 @@ import { revealSounds } from './tunes.js';
 
 const app = document.getElementById('app');
 const status = document.getElementById('status');
-const floaters = document.getElementById('floaters');
 
 let room = null;
 let state = null;
@@ -413,7 +412,6 @@ function live(source) {
         draw();
       } else if (m.type === 'report') report = m.report;
       else if (m.type === 'photo') addPhoto(m.id, m.data);
-      else if (m.type === 'reaction') float(m);
       else if (m.type === 'closed') leave(m.reason);
     },
   });
@@ -425,13 +423,6 @@ function leave(note = '') {
   shown = '';
   seen = new Set();
   library(note, report && (() => emailButton()));
-}
-
-function float({ emoji, name, avatar: a }) {
-  if (floaters.childElementCount > 40) return;
-  const node = h('div', { style: `left:${4 + Math.random() * 84}%` }, h('b', {}, emoji), h('span', {}, avatar(a), name));
-  floaters.append(node);
-  setTimeout(() => node.remove(), 2600);
 }
 
 const next = (label, extra = {}) => h('button', { type: 'button', id: 'next', class: 'go', onclick: () => net.send({ type: 'next', step: state.step }), ...extra }, label);
