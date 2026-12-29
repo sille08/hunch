@@ -1,4 +1,4 @@
-# Front Office Games
+# It’s Quiz Time
 
 A live party quiz for work teams. The host shows a big screen, everyone plays on their phone, and some of the questions are about the people in the room.
 

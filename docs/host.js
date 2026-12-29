@@ -4,7 +4,7 @@ import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
 import { shrinkPicture } from './photo.js';
 import { MAX_PROMPTS, PEOPLE_ROUNDS, usualSeconds } from './quiz.js';
 import { openRoom, savedRoom } from './room.js';
-import { addPhoto, avatar, fmt, h, minutes, mystery, realName, shape } from './shared.js';
+import { addPhoto, avatar, fmt, h, logo, minutes, mystery, realName, shape } from './shared.js';
 import { changeSound, hurryMusic, music, sound, soundLabel } from './sound.js';
 import { deleteQuiz, exportQuiz, importQuiz, listQuizzes, loadQuiz, saveQuiz } from './store.js';
 import { applyTheme, themeButton } from './theme.js';
@@ -60,7 +60,7 @@ async function library(note = '', good = '') {
     },
   });
   show('library',
-    h('header', {}, h('a', { href: './', class: 'logo small-logo' }, 'Front Office Games'),
+    h('header', {}, h('a', { href: './', class: 'small-logo' }, logo()),
       h('div', { class: 'row' }, file, themeButton('host'), h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => answersEmail() }, 'Answers email'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Upload sheet'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
     h('h1', {}, 'What are we playing?'), problem, done,
     quizzes.length
@@ -492,7 +492,7 @@ const badge = (p) => state.teams ?
 
 const VIEWS = {
   lobby() {
-    show('stage lobby',
+    show('stage lobby', logo(),
       h('section', { class: 'ticket' },
         h('p', {}, 'Go to ', h('strong', {}, shortUrl())),
         h('p', { class: 'bigcode', 'aria-label': `Game code ${room.code}` }, room.code.slice(0, 3), h('span', {}, room.code.slice(3))),

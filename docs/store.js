@@ -54,7 +54,7 @@ export async function importQuiz(file, mayReplace) {
     try {
       raw = JSON.parse(new TextDecoder().decode(bytes));
     } catch {
-      throw new Error('That file is not a Front Office Games quiz.');
+      throw new Error('That file is not a quiz from this game.');
     }
   } else {
     raw = await readSheet(bytes, file.name);

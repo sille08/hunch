@@ -40,7 +40,7 @@ export const SCRIPT = `function doPost(e) {
     const sent = CacheService.getScriptCache();
     if (!sent.get(String(id))) {
       const me = Session.getEffectiveUser().getEmail();
-      MailApp.sendEmail(me, String(subject).slice(0, 200), String(body).slice(0, 20000), { name: 'Front Office Games' });
+      MailApp.sendEmail(me, String(subject).slice(0, 200), String(body).slice(0, 20000), { name: 'It’s Quiz Time' });
       sent.put(String(id), 'sent', 21600);
     }
   } catch (error) {
@@ -73,4 +73,4 @@ async function send(url, message) {
 }
 
 export const sendAnswers = (url, report) => send(url, { id: report.id, subject: subject(report), body: answersText(report) });
-export const sendTest = (url) => send(url, { id: crypto.randomUUID(), subject: 'Front Office Games: test email', body: 'It works. What players say about themselves will arrive here after every game.' });
+export const sendTest = (url) => send(url, { id: crypto.randomUUID(), subject: 'It’s Quiz Time: test email', body: 'It works. What players say about themselves will arrive here after every game.' });

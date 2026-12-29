@@ -49,7 +49,6 @@ export function palette(color, photo = false) {
     pale: mix(page, WHITE, dark ? 0.85 : 0.63),
     accent,
     'accent-text': readable(accent) === WHITE || contrast(accent, WHITE) >= 4.5 ? WHITE : INK,
-    logo: photo ? WHITE : accent,
     text,
     ring: text,
     flip: text === WHITE ? back : WHITE,

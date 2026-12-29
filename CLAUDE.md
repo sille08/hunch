@@ -1,4 +1,4 @@
-# Front Office Games
+# It’s Quiz Time
 
 A live party quiz, like Kahoot but more personal, for work teams and events. One host shows a big screen; players join on their phones. Some questions are built from what players wrote about themselves.
 
@@ -7,7 +7,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 
 ## Decisions to keep
 
-- **The game is called Front Office Games** (it was Hunch). The repository, web address and saved-data keys (`hunch-…`) keep the old name on purpose: changing them would break the link or lose saved quizzes.
+- **The game is called It’s Quiz Time** (it was Hunch, then Front Office Games). The repository, web address and saved-data keys (`hunch-…`) keep the first name on purpose: changing them would break the link or lose saved quizzes.
 - **Free and GitHub only.** No server, no build step, no paid service. The host's browser tab runs the game and phones connect to it over WebRTC. PeerJS's free public service introduces them.
 - **The repository is public.** Never commit real quizzes, answers, keys or personal details. Anything committed can be read by players.
 - **Commit with the GitHub no-reply address**, never a personal email. Check `git config user.email` before the first commit on a new computer.
@@ -31,6 +31,7 @@ A live party quiz, like Kahoot but more personal, for work teams and events. One
 - `relay.js` lists the servers that help the two browsers connect. PeerJS's built-in relays are gone, so mobile data needs the host's own relay (a TURN server), set on the host page and kept in `localStorage`. Never commit its password or send it to phones.
 - `sheet.js` reads and writes the sheets without a library or a browser, so Node can test it. A mistake in a sheet must be reported by row, never dropped or guessed.
 - `prompts.js` holds the built-in questions about players. `Game.deal()` gives each phone its own when it opens the join page, the quiz's own questions first. The owner asked for a different question for each player. `askAbout` turns them off for one game.
+- `logo.svg` is the name as a picture: the Q is a stopwatch whose hands make a tick, and the letters use the four answer colours. Its white edge keeps it readable on every theme and photo, so its colours never change. `icon.svg` is the same Q for the browser tab. Both are shapes, not text, because a picture cannot use the site’s fonts.
 - `theme.js` holds the theme colours and background photos, for the host and for each phone separately. `palette` works out every colour so that text stays readable, and a test covers this. In the styles, use `--text`, `--page` and `--accent` for anything drawn straight on the page, and add new light cards to the list that sets their text dark. Answer and team colours never change with the theme. A phone receives only the host's colour, never their photo.
 - `email.js` writes what players said about themselves as text and emails it through a Google Apps Script that the host pastes into their own account (`SCRIPT`). Only the host gets it. The script's address stays in `localStorage`: never commit it, or send it to phones. Changing `SCRIPT` means every host must paste and deploy it again. `Game.report()` feeds it, and must never reach a phone or the big screen.
 - `tunes.js` holds the music and effects as notes that the browser plays, and `sound.js` plays them on the host's screen only. They are original, in the style of meme sounds, because the site is public and the famous clips are other people's recordings. Never commit one of those clips.

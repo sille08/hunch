@@ -60,7 +60,7 @@ try {
   await (await host.$('#import')).uploadFile('shots/import.json');
   await until(host, () => /Imported/.test(document.body.innerText)); check(true, 'import works');
   writeFileSync('shots/bad.json', 'nope'); await (await host.$('#import')).uploadFile('shots/bad.json');
-  await until(host, () => /not a Front Office Games quiz/.test(document.body.innerText)); check(true, 'bad import explained');
+  await until(host, () => /not a quiz from this game/.test(document.body.innerText)); check(true, 'bad import explained');
   // The sheet a host downloads, edited and uploaded again.
   const photo = await host.evaluate(() => { const c = document.createElement('canvas'); c.width = 900; c.height = 700; const x = c.getContext('2d'); x.fillStyle = '#2b4fe0'; x.fillRect(0, 0, 900, 700); return c.toDataURL('image/jpeg'); });
   const sheet = (title, text) => writeFileSync('shots/sheet.xlsx', writeSheet({ title, questions: [{ type: 'quiz', kind: 'Scenario', text, seconds: 20, note: '', picture: photo, options: [{ text: '14:00', correct: true }, { text: '12:00' }] }] }));

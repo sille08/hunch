@@ -2,7 +2,7 @@ import { FRAME_PARTS, cleanPhoto, randomAvatar, savedAvatar } from './avatar.js'
 import { playerLink } from './link.js';
 import { PEOPLE_PARTS, choicesFor, coversEars, isOutfit, isWoman } from './people.js';
 import { shrinkPhoto } from './photo.js';
-import { addPhoto, avatar, fmt, h, minutes, ordinal, realName, shape } from './shared.js';
+import { addPhoto, avatar, fmt, h, logo, minutes, ordinal, realName, shape } from './shared.js';
 import { applyTheme, closeThemes, followHost, themeButton } from './theme.js';
 
 const app = document.getElementById('app');
@@ -133,7 +133,7 @@ function codeEntry() {
   });
   show(
     'home',
-    h('h1', { class: 'logo' }, 'Front Office Games'),
+    h('h1', {}, logo()),
     h('p', { class: 'lede' }, 'The quiz about everything, including the people next to you.'),
     h('form', {
       class: 'join',
