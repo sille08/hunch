@@ -273,6 +273,9 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 .stage .answers .dim { opacity: .45; }
 
 .board { grid-template-rows: auto 1fr auto; }
+.board header { display: flex; align-items: center; justify-content: space-between; gap: 6px 40px; }
+.board header h1 { flex: none; }
+.board header p { max-width: 62ch; font-size: clamp(16px, 1.45vw, 26px); line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .board ol { display: grid; gap: 10px; align-content: start; }
 .board li { display: grid; grid-template-columns: 1.4em clamp(48px, min(5.4vw, 8vh), 92px) 1fr auto; align-items: center; gap: 18px; background: var(--white); border-radius: 18px; padding: 8px 24px 0; overflow: hidden; font-size: clamp(18px, 1.7vw, 30px); }
 .board li > b, .board li > span { font: 400 1.3em/1 var(--title); }
@@ -291,7 +294,7 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 .place .avatar { width: min(74%, 22vh); margin-bottom: -4px; }
 .place .crew { background: none; padding: 0; height: auto; display: flex; justify-content: center; }
 /* People stand on the podium. */
-.place .avatar.full { width: min(56%, 11vh); margin-bottom: -3px; }
+.place .avatar.full { width: min(56%, 10.2vh); margin-bottom: -3px; }
 .place .crew .avatar { width: 40%; margin-inline: -4%; }
 .place > div:last-child { width: 100%; color: var(--white); display: grid; align-content: start; gap: 6px; padding: 16px 8px; font-size: clamp(16px, 1.5vw, 26px); overflow-wrap: anywhere; }
 .place > div b { font: 400 2.6em/1 var(--title); }
@@ -358,6 +361,7 @@ dialog > div { padding: 20px; display: grid; gap: 10px; }
   .bar span { flex: 1 0 100%; }
   .stage .answers { grid-template-columns: 1fr; }
   .stage .answers > div { min-height: 64px; }
+  .board header { flex-wrap: wrap; }
   .board li { padding-inline: 14px; gap: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {

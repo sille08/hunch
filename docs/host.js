@@ -140,7 +140,7 @@ function whoPlays(quiz) {
       ['button', 'When I press a button'], ['off', 'Never, no hints'],
     ], choice.timing.hint);
     fill(ready, [['none', 'No limit, I start the game'], ...READY_MINUTES.map((m) => [m, m === 1 ? '1 minute' : `${m} minutes`])], choice.timing.ready ? choice.timing.ready / 60 : 'none');
-    fill(auto, [['none', 'When I press a button'], ...AUTO_TIMES.map((s) => [s, `Automatically, ${s} seconds a screen`])], choice.timing.auto ?? 'none');
+    fill(auto, [['none', 'When I press a button'], ...AUTO_TIMES.map((s) => [s, `Automatically, after ${s} seconds`])], choice.timing.auto ?? 'none');
   }
   setTiming(choice.timing);
 
@@ -167,7 +167,7 @@ function whoPlays(quiz) {
     teams,
     h('fieldset', { class: 'timing' }, h('legend', {}, 'Timing'), readyField, timeField, hintField, autoField,
       h('p', {}, 'Getting ready means making an avatar and answering the question about themselves. You start that clock when people have scanned the code, and the game begins when it runs out.'),
-      h('p', {}, 'An automatic game shows the answer and then the scores for that long each. You can still pause it or move on sooner.')),
+      h('p', {}, 'The scores come by themselves after each question. An automatic game then shows them for that long. You can still pause it or move on sooner.')),
     h('label', { class: 'mode' },
       h('input', { type: 'checkbox', id: 'ask-about', checked: choice.askAbout, onchange: (e) => (choice.askAbout = e.target.checked) }),
       h('span', {}, h('strong', {}, 'Ask players about themselves'), 'Each player gets a different question when they join. The game mixes “who said this?” questions from the answers.')),
@@ -554,7 +554,7 @@ const VIEWS = {
     const who = q.type === 'people' && q.about;
     show('stage asking revealed', heading(q),
       h('div', { class: 'middle' }, who && avatar(who.avatar, 'huge'), picture(q), (who || q.note) && h('p', { class: 'note', dir: 'auto' }, who ? (q.format === 'who' ? `It was ${who.name}!` : `${who.name} said “${q.options.find((o) => o.correct).text}”`) : q.note)),
-      options(q), bar(...moveOn(q.type !== 'poll' ? 'Show the scores' : state.last ? 'Show the winners' : 'Next question')));
+      options(q), bar(...(q.type === 'poll' ? moveOn() : [next('Show the scores')])));
     music(null);
     // The clock and this screen can disagree by a moment. The second sound waits for the first.
     revealSounds(q, state.number, performance.now() > closesAt - 250).forEach((name, i) => sound(name, i * 1.1));
@@ -565,14 +565,14 @@ const VIEWS = {
     if (state.teams) return teamBoard();
     const top = state.players.slice(0, 6);
     const best = Math.max(1, top[0]?.score ?? 1);
-    show('stage board', h('h1', {}, 'The scores so far'),
+    show('stage board', scoresTop(),
       h('ol', {}, top.map((p) => h('li', { class: p.rank === 1 ? 'first' : '' }, h('b', {}, p.rank), avatar(p.avatar),
         h('div', {},
           h('p', {}, h('strong', { dir: 'auto' }, p.name),
             p.rank === 1 && p.score > 0 && p.phrase ? h('q', { dir: 'auto' }, p.phrase) : p.streak > 2 ? h('em', {}, `${p.streak} in a row`) : p.prevRank > p.rank ? h('em', {}, `Up ${p.prevRank - p.rank}`) : ''),
           h('i', { style: `width:${(100 * p.score) / best}%` })),
         h('span', {}, fmt(p.score), p.gain ? h('small', {}, `+${fmt(p.gain)}`) : '')))),
-      bar(...moveOn(state.last ? 'Show the winners' : 'Next question')));
+      bar(...moveOn()));
   },
   end() {
     music('party', celebrated ? 0 : 2.6); // after the fanfare
@@ -606,13 +606,13 @@ function awards() {
 
 function teamBoard() {
   const best = Math.max(1, state.teams[0]?.score ?? 1);
-  show('stage board', h('h1', {}, 'The scores so far'),
+  show('stage board', scoresTop(),
     h('ol', {}, state.teams.map((t) => h('li', {}, h('b', {}, t.rank), t.best[0] ? avatar(t.best[0].avatar) : h('span'),
       h('div', {},
         h('p', {}, h('strong', { dir: 'auto' }, t.name), t.prevRank > t.rank && h('em', {}, `Up ${t.prevRank - t.rank}`), t.best[0] && h('em', { dir: 'auto' }, `Top player: ${t.best[0].name}`)),
         h('i', { class: `t${t.color}`, style: `width:${(100 * t.score) / best}%` })),
       h('span', {}, fmt(t.score), t.gain ? h('small', {}, `+${fmt(t.gain)}`) : '')))),
-    bar(...moveOn(state.last ? 'Show the winners' : 'Next question')));
+    bar(...moveOn()));
 }
 
 const go = (screen, label) => h('button', { type: 'button', id: 'next', class: 'go', onclick: () => ((endScreen = screen), VIEWS.end()) }, label);
@@ -671,8 +671,13 @@ function drawReady() {
 
 let movesAt = 0; // when an automatic game moves on, on this tab's own clock
 
-/** The buttons under the answer and the scores. In an automatic game the big one counts down, and the other stops it. */
-function moveOn(label) {
+/** The answer stays beside the scores, for anyone who missed it. */
+const scoresTop = () => h('header', {}, h('h1', {}, 'The scores so far'),
+  h('p', { dir: 'auto' }, h('strong', {}, state.result.text), state.result.note && ` ${state.result.note}`));
+
+/** The buttons under the scores, or a poll's result. In an automatic game the big one counts down, and the other stops it. */
+function moveOn() {
+  const label = state.last ? 'Show the winners' : 'Next question';
   return [h('button', { type: 'button', id: 'pause', hidden: true, onclick: () => net.send({ type: 'pause', step: state.step }) }, 'Pause'), next(label, { 'data-label': label })];
 }
 
@@ -714,7 +719,7 @@ function draw() {
     if (ids.some((id) => !seen.has(id))) sound('join');
     seen = new Set(ids);
   }
-  if (['reveal', 'board'].includes(state.phase)) {
+  if (document.getElementById('pause')) {
     movesAt = performance.now() + state.moves;
     showMoves();
   }
