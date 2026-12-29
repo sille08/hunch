@@ -1,6 +1,6 @@
 // Drives the site in real Chrome. `editor` checks quiz editing; `game` plays a whole game with one host and three phones, 
-// `teams` a short one between teams, `theme` changes colors and background photos, and `ready` lets the time to get ready
-// run out. Start all five with: npm run test:e2e
+// `teams` a short one between teams, `theme` changes colors and background photos, `ready` lets the time to get ready
+// run out, and `auto` lets a game move on by itself. Start all six with: npm run test:e2e
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { readSheet, writeSheet } from '../docs/sheet.js';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const part = process.argv[2];
-const PORT = 3456 + ['editor', 'game', 'teams', 'theme', 'ready'].indexOf(part);
+const PORT = 3456 + ['editor', 'game', 'teams', 'theme', 'ready', 'auto'].indexOf(part);
 const live = process.argv[3];
 const base = live ?? 'http://localhost:' + PORT + '/';
 mkdirSync('shots', { recursive: true });
@@ -144,6 +144,24 @@ try {
   await until(b, () => /Look up|about someone|about you|Yes/.test(document.body.innerText)); check(true, 'a player who was still typing is in');
   await shows(c, '.countdown', 'The game has started'); await shot(c, 'ready-phone-late'); await c.type('#real-name', 'Noor Hassan'); await c.type('#name', 'Noor'); await click(c, 'Next'); await until(c, () => document.querySelector('#about')); await click(c, 'I’m in'); await until(c, () => document.querySelector('.play')); check(true, 'a player without a name can still join after the start');
   check(await host.evaluate(() => JSON.parse(sessionStorage.getItem('hunch-room')).game.players.find((p) => p.name === 'Omar').about.answer) === 'Pilot', 'their answer is kept');
+  } else if (part === 'auto') {
+  const ask = (text) => ({ text, seconds: 60, options: [{ text: 'Yes', correct: true }, { text: 'No' }] });
+  writeFileSync('shots/auto.json', JSON.stringify({ title: 'Auto', questions: [ask('One?'), ask('Two?')] })); await (await host.$('#import')).uploadFile('shots/auto.json'); await until(host, () => /“Auto” is ready/.test(document.body.innerText));
+  await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.querySelector('h2').textContent === 'Auto').querySelector('.go').click()); await until(host, () => document.querySelector('.modes'));
+  check(await host.$eval('#auto-next', (s) => s.value) === 'none', 'the host moves on by hand until they pick otherwise'); await host.select('#auto-next', '5'); await host.click('#ask-about'); await shot(host, 'auto-setup');
+  await host.evaluate(() => document.querySelector('.timing').scrollIntoView()); await host.screenshot({ path: 'shots/auto-setup-timing.png' });
+  await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode')); const code = await host.$eval('.bigcode', (e) => e.textContent);
+  const p = await page('Layla', 375, 667, true); await p.goto(`${base}?code=${code}`); await until(p, () => document.querySelector('#name')); await p.type('#real-name', 'Layla Hassan'); await p.type('#name', 'Layla'); await click(p, 'Join'); await until(p, () => document.querySelector('.card-main'));
+  await until(host, () => document.querySelectorAll('.badge').length === 1); await click(host, 'Start the game');
+  const answer = async () => { await until(p, () => document.querySelector('.answering')); await p.evaluate(() => document.querySelectorAll('.answers button')[0].click()); await until(host, () => document.querySelector('.revealed')); };
+  const label = (re) => until(host, (r) => new RegExp(r).test(document.querySelector('#next')?.textContent), re);
+  await answer(); await label('^Show the scores in 5$'); await shot(host, 'auto-reveal'); await label('^Show the scores in 3$');
+  await until(host, () => document.querySelector('.board')); await label('^Next question in 4$'); await shot(host, 'auto-board'); check(true, 'the scores come by themselves, with a countdown');
+  await click(host, 'Pause'); await label('^Next question$'); await shot(host, 'auto-paused'); await new Promise((r) => setTimeout(r, 6000));
+  check(await host.evaluate(() => !!document.querySelector('.board') && !document.querySelector('#pause').checkVisibility()), 'a paused screen stays'); await click(host, 'Next question');
+  await answer(); await label('^Show the scores in 4$'); await host.reload(); await label('^Show the scores in 5$'); await until(p, () => document.querySelector('#status').hidden);
+  await until(host, () => document.querySelector('.board')); await label('^Show the winners in'); await until(host, () => document.querySelector('.podium')); check(true, 'after a host reload the game still moves on, up to the winners');
+  await click(host, 'Back to quizzes'); await until(host, () => document.querySelector('.quizzes li')); await click(host, 'Play'); await until(host, () => document.querySelector('.modes')); check(await host.$eval('#auto-next', (s) => s.value) === '5', 'the choice is remembered');
   } else if (part === 'teams') {
   const ask = (text) => ({ text, seconds: 60, options: [{ text: 'Yes', correct: true }, { text: 'No' }, { text: 'Maybe' }] });
   writeFileSync('shots/teams.json', JSON.stringify({ title: 'Teams', questions: [ask('One?'), ask('Two?')] }));

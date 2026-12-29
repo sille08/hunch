@@ -196,7 +196,7 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 .stage h1 { font-size: min(clamp(32px, 4.4vw, 76px), 7.4vh); }
 .bar { display: flex; align-items: center; gap: 8px; padding-block: 10px 16px; align-self: end; }
 .bar span { margin-right: auto; font-weight: 700; overflow-wrap: anywhere; }
-.bar .go { font-size: 20px; padding: 14px 28px; }
+.bar .go { font-size: 20px; padding: 14px 28px; font-variant-numeric: tabular-nums; }
 
 /* The code sits in the middle, with the players on both sides of it. */
 .lobby { grid-template: auto 1fr auto / minmax(0, 1fr) minmax(280px, 30vw) minmax(0, 1fr); }

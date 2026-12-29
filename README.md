@@ -24,7 +24,11 @@ Press **Theme** on the host page or at the bottom of the big screen to change th
 
 ### Timing
 
-Before each game, choose the **Time to answer**: the same for every question, from 10 seconds to 2 minutes, or each question's own time from the quiz. Then choose when the **Hint opens**: halfway, after a set number of seconds, when you press **Open the hint** on the big screen, or never. The last choice is remembered in that browser.
+Before each game, choose the **Time to answer**: the same for every question, from 10 seconds to 2 minutes, or each question's own time from the quiz. Then choose when the **Hint opens**: halfway, after a set number of seconds, when you press **Open the hint** on the big screen, or never.
+
+**Next question** decides how the game moves on. Press a button yourself after each question, or let it run automatically, with the answer and then the scores on screen for 5 to 30 seconds each. In an automatic game the big button counts down. Press it to go sooner, or **Pause** to keep that screen up while you talk.
+
+The last choices are remembered in that browser.
 
 ### Music and sounds
 
