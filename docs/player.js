@@ -1,7 +1,7 @@
 import { PARTS, cleanAvatar, cleanPhoto, randomAvatar } from './avatar.js';
 import { playerLink } from './link.js';
 import { shrinkPhoto } from './photo.js';
-import { addPhoto, avatar, fmt, h, ordinal, shape } from './shared.js';
+import { addPhoto, avatar, fmt, h, ordinal, realName, shape } from './shared.js';
 
 const app = document.getElementById('app');
 const status = document.getElementById('status');
@@ -15,7 +15,8 @@ const read = (store, key) => {
   }
 };
 const saved = read(localStorage, 'hunch-me') ?? {};
-const me = { name: saved.name ?? '', phrase: saved.phrase ?? '', avatar: saved.avatar ? cleanAvatar(saved.avatar) : randomAvatar(), photo: cleanPhoto(saved.photo), answer: '' };
+// Before there were screen names, `name` was usually the real one, so it must not become a screen name by itself.
+const me = { name: saved.realName ? saved.name ?? '' : '', realName: saved.realName ?? saved.name ?? '', phrase: saved.phrase ?? '', avatar: saved.avatar ? cleanAvatar(saved.avatar) : randomAvatar(), photo: cleanPhoto(saved.photo), answer: '' };
 
 const linked = new URLSearchParams(location.search).get('code');
 let session = read(sessionStorage, 'hunch-game') ?? read(localStorage, 'hunch-game');
@@ -165,11 +166,12 @@ function character() {
     h('form', {
       onsubmit(e) {
         e.preventDefault();
-        if (!me.name.trim()) {
-          document.getElementById('problem').textContent = 'Type your name first.';
-          return document.getElementById('name').focus();
+        for (const [key, id, text] of [['realName', 'real-name', 'Type your real name first.'], ['name', 'name', 'Choose a screen name first.']]) {
+          if (me[key].trim()) continue;
+          document.getElementById('problem').textContent = text;
+          return document.getElementById(id).focus();
         }
-        localStorage.setItem('hunch-me', JSON.stringify({ name: me.name, phrase: me.phrase, avatar: me.avatar, photo: me.photo }));
+        localStorage.setItem('hunch-me', JSON.stringify({ name: me.name, realName: me.realName, phrase: me.phrase, avatar: me.avatar, photo: me.photo }));
         message = '';
         room.teams ? pickTeam() : afterTeam();
       },
@@ -178,8 +180,10 @@ function character() {
       h('div', { class: 'maker' }, preview, h('button', { type: 'button', class: 'small', onclick: () => ((me.avatar = randomAvatar()), draw()) }, 'Surprise me')),
       photoRow, file, photoProblem,
       tabs, choices,
-      h('label', { for: 'name' }, 'Your name'),
-      h('input', { id: 'name', maxlength: 16, autocomplete: 'given-name', value: me.name, dir: 'auto', oninput: (e) => (me.name = e.target.value) }),
+      h('label', { for: 'real-name' }, 'Your real name', h('small', {}, 'Hidden until the final scoreboard. The host can also see it.')),
+      h('input', { id: 'real-name', maxlength: 24, autocomplete: 'name', value: me.realName, dir: 'auto', oninput: (e) => (me.realName = e.target.value) }),
+      h('label', { for: 'name' }, 'Screen name', h('small', {}, 'The only name others see during the game')),
+      h('input', { id: 'name', maxlength: 16, autocomplete: 'off', placeholder: 'Captain Coconut', value: me.name, dir: 'auto', oninput: (e) => (me.name = e.target.value) }),
       h('label', { for: 'phrase' }, 'Victory phrase', h('small', {}, 'Shown on the big screen when you are in the lead')),
       h('input', { id: 'phrase', maxlength: 40, autocomplete: 'off', placeholder: 'Too easy', value: me.phrase, dir: 'auto', oninput: (e) => (me.phrase = e.target.value) }),
       problem(),
@@ -215,7 +219,7 @@ function aboutYou() {
   );
 }
 
-const join = () => net.send({ type: 'join', name: me.name, phrase: me.phrase, avatar: me.avatar, photo: me.photo, team: me.team, about: room.ask && { id: room.ask.id, answer: me.answer } }, { keep: true });
+const join = () => net.send({ type: 'join', name: me.name, realName: me.realName, phrase: me.phrase, avatar: me.avatar, photo: me.photo, team: me.team, about: room.ask && { id: room.ask.id, answer: me.answer } }, { keep: true });
 
 // ---- during the game ----
 
@@ -280,12 +284,12 @@ function play() {
   if (phase === 'board') return card('', `You’re ${ordinal(mine.rank)}`, `${fmt(mine.score)} points`);
   if (phase === 'end') {
     const { rank } = team ?? mine;
-    const standings = (list, id) => h('ol', { class: 'standings' }, list.map((p) => h('li', { class: p.id === id ? 'me' : '' }, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name), h('span', {}, fmt(p.score)))));
+    const standings = (list) => h('ol', { class: 'standings' }, list.map((p) => h('li', { class: p.me ? 'me' : '' }, h('b', {}, p.rank), h('strong', { dir: 'auto' }, p.name, realName(p) && h('small', { dir: 'auto' }, realName(p))), h('span', {}, fmt(p.score)))));
     card(`finished ${rank === 1 ? 'right' : ''}`, `${team ? 'Your team' : 'You'} ${rank === 1 ? 'won!' : `finished ${ordinal(rank)}`}`,
       team ? `You came ${ordinal(mine.rank)} of ${state.players} with ${fmt(mine.score)} points` : `${fmt(mine.score)} points`,
       state.awards.map((a) => h('div', { class: 'my-award' }, h('small', {}, 'Your award'), h('h2', {}, a.title), h('p', {}, a.detail))),
-      team && [h('h2', {}, 'Teams'), standings(state.teamResults, team.id)],
-      h('h2', {}, team ? 'Players' : 'Final results'), standings(state.results, mine.id),
+      team && [h('h2', {}, 'Teams'), standings(state.teamResults)],
+      h('h2', {}, team ? 'Players' : 'Final results'), standings(state.results),
       h('button', { type: 'button', class: 'quiet', onclick: () => (keepSession(null), (location.href = './')) }, 'Leave the game'));
   }
 }

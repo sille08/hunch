@@ -95,6 +95,7 @@ textarea { resize: vertical; display: block; }
 .standings { width: 100%; display: grid; gap: 6px; text-align: start; }
 .standings li { display: grid; grid-template-columns: 2em 1fr auto; gap: 8px; background: var(--white); border-radius: 12px; padding: 10px 14px; }
 .standings strong { overflow-wrap: anywhere; }
+.standings small { display: block; font-size: 14px; font-weight: 500; }
 .standings .me { background: var(--yellow); }
 body:has(.right) { background: #9fe3c0; }
 body:has(.wrong) { background: #e6c6d4; }
@@ -252,10 +253,11 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 .place > div:last-child { width: 100%; color: var(--white); display: grid; align-content: start; gap: 6px; padding: 16px 8px; font-size: clamp(16px, 1.5vw, 26px); overflow-wrap: anywhere; }
 .place > div b { font: 400 2.6em/1 var(--title); }
 .place > div strong { font: 400 1.3em/1.1 var(--title); }
+.place > div em { font-style: normal; font-weight: 700; line-height: 1.15; }
 .p1 { order: 2; } .p2 { order: 1; } .p3 { order: 3; }
-.p1 > div:last-child { height: 38vh; background: var(--red); }
-.p2 > div:last-child { height: 27vh; background: var(--blue); }
-.p3 > div:last-child { height: 22vh; background: var(--green); }
+.p1 > div:last-child { min-height: 38vh; background: var(--red); }
+.p2 > div:last-child { min-height: 27vh; background: var(--blue); }
+.p3 > div:last-child { min-height: 24vh; background: var(--green); }
 .place q { background: var(--white); border-radius: 16px; padding: 10px 18px; margin-bottom: 10px; font-weight: 700; font-size: clamp(17px, 1.6vw, 28px); }
 .awards { grid-template-rows: auto 1fr auto; text-align: center; }
 .awards ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-content: center; grid-auto-rows: 1fr; }
@@ -277,7 +279,11 @@ legend { font: 400 20px/1 var(--title); float: left; padding: 0; }
 .results li strong { overflow-wrap: anywhere; }
 .results li > span:last-child { text-align: right; }
 .results-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; }
-.results-top:has(.team-scores) + ol strong { font-size: 15px; }
+.results li > b[class] { border-radius: 8px; padding: 5px 0; text-align: center; }
+/* Two names need the room more than the character does. */
+.results.tight ol li { grid-template-columns: 1.7em 1fr auto; padding-inline: 10px; }
+.results.tight ol .avatar { display: none; }
+.results.tight ol strong { font-size: 15px; }
 .team-scores { display: flex; flex-wrap: wrap; gap: 8px; }
 .results .team-scores li { display: block; min-height: 0; padding: 6px 16px; }
 .results li small { display: block; font-size: 13px; }

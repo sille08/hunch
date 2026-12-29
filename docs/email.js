@@ -3,7 +3,9 @@
 const KEY = 'hunch-email-script';
 const LINK_MAX = 1900; // Mail apps on Windows cut or refuse longer links.
 
-const list = (label, players) => (players.length ? ['', `${label}: ${players.map((p) => p.name).join(', ')}`] : []);
+/** The real name first, because the host wants to know who it was. */
+const who = ({ name, realName }) => (realName && realName !== name ? `${realName}, playing as ${name}` : name);
+const list = (label, players) => (players.length ? ['', `${label}: ${players.map(who).join(', ')}`] : []);
 
 function write({ title, when, players }, listed = Infinity) {
   const answered = players.filter((p) => p.answer);
@@ -13,7 +15,7 @@ function write({ title, when, players }, listed = Infinity) {
     `Played ${new Date(when).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' })}, ${players.length} player${players.length === 1 ? '' : 's'}`,
     '',
     'What players said about themselves',
-    ...answered.slice(0, listed).flatMap((p) => ['', p.team ? `${p.name} (${p.team})` : p.name, p.question, `Answer: ${p.answer}`]),
+    ...answered.slice(0, listed).flatMap((p) => ['', p.team ? `${who(p)} (${p.team})` : who(p), p.question, `Answer: ${p.answer}`]),
     ...(hidden > 0 ? ['', `…and ${hidden} more that did not fit. Set up “Answers email” on the host page to get every answer.`] : []),
     ...(hidden > 0 ? [] : [...list('Did not answer', players.filter((p) => p.question && !p.answer)), ...list('Joined too late to be asked', players.filter((p) => !p.question))]),
   ].join('\n');

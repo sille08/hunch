@@ -22,6 +22,7 @@ const errors = [];
 const watch = (p, n) => { p.on('pageerror', (e) => errors.push(`${n}: ${e.message}`)); p.on('console', (m) => m.type() === 'error' && errors.push(`${n}: ${m.text()} ${m.location().url}`)); p.on('dialog', (d) => d.accept()); };
 const page = async (n, w, hh, mobile) => { const c = await browser.createBrowserContext(); const p = await c.newPage(); await p.setViewport({ width: w, height: hh, isMobile: mobile, hasTouch: mobile }); watch(p, n); return p; };
 const shot = async (p, n) => {
+  if (!/end|results/.test(n)) check(!(await p.evaluate(() => document.body.innerText.includes('Hassan'))), `no real names on ${n}`);
   const over = await p.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]);
   await p.screenshot({ path: `shots/${n}.png` });
   console.log(`shot ${n} overflow x,y = ${over}`);
@@ -92,7 +93,7 @@ try {
   const phones = [];
   for (const [name, team] of [['Layla', 'Front Office'], ['Omar', 'Front Office'], ['Christopher Lee', 'Housekeeping']]) {
     const p = await page(name, 375, 667, true); phones.push(p);
-    await p.goto(`${base}?code=${code}`); await until(p, () => document.querySelector('#name')); await click(p, 'Surprise me'); await p.type('#name', name); await click(p, 'Next');
+    await p.goto(`${base}?code=${code}`); await until(p, () => document.querySelector('#name')); await click(p, 'Surprise me'); await p.type('#real-name', `${name} Hassan`); await p.type('#name', name); await click(p, 'Next');
     await until(p, () => document.querySelector('.teams')); if (phones.length === 1) await shot(p, 'phone-teams');
     await click(p, team); await until(p, () => document.querySelector('.reactions'));
   }
@@ -148,7 +149,7 @@ try {
     if (i === 0) { await p.goto(base); await until(p, () => document.querySelector('#code')); await shot(p, 'home'); await p.type('#code', code); await click(p, 'Join the game'); }
     else await p.goto(`${base}?code=${code}`);
     await until(p, () => document.querySelector('#name')); await click(p, 'Surprise me');
-    await p.type('#name', name); await p.type('#phrase', phrase);
+    await p.type('#real-name', `${name} Hassan`); await p.type('#name', name); await p.type('#phrase', phrase);
     if (i === 0) {
       writeFileSync('shots/broken.jpg', 'nope'); await (await p.$('#photo')).uploadFile('shots/broken.jpg');
       await until(p, () => /could not be used/.test(document.body.innerText)); check(true, 'broken photo explained');
@@ -202,12 +203,12 @@ try {
     if (kind !== 'poll') { await until(host, () => document.querySelector('.board')); await new Promise((r) => setTimeout(r, 750)); await shot(host, 'board'); await host.evaluate(() => document.querySelector('#next').click()); }
   }
   await until(host, () => document.querySelector('.podium')); await shot(host, 'end'); await shot(phones[0], 'phone-end');
-  check(await phones[0].$$eval('.standings li', (l) => l.length === 3) && !!(await phones[0].$('.standings .me')), 'phones show everyone’s final place');
+  check(await phones[0].$$eval('.standings li', (l) => l.length === 3 && l.every((x) => / Hassan/.test(x.textContent))) && !!(await phones[0].$('.standings .me')), 'phones show everyone’s final place, with real names'); await phones[0].evaluate(() => scrollTo(0, 9999)); await shot(phones[0], 'phone-end-results');
   await until(host, () => /Try again/.test(document.querySelector('#email').textContent)); await shot(host, 'end-email-failed'); mailWorks = true;
   await click(host, 'Answers not sent. Try again'); await until(host, () => /emailed to you/.test(document.querySelector('#email').textContent));
-  check(mails.length === 2 && who.every(([name, , answer], i) => mails[1].body.includes(`${name}\n${asked[i]}\nAnswer: ${answer}`)), 'the answers are emailed with names, after a retry');
+  check(mails.length === 2 && who.every(([name, , answer], i) => mails[1].body.includes(`${name} Hassan, playing as ${name}\n${asked[i]}\nAnswer: ${answer}`)), 'the answers are emailed with names, after a retry');
   await click(host, 'Fun awards'); await until(host, () => document.querySelector('.awards .last')); await new Promise((r) => setTimeout(r, 5200)); await shot(host, 'awards'); check((await Promise.all(phones.map((p) => p.$('.my-award')))).some(Boolean), 'an award also shows on its winner’s phone');
-  await click(host, 'Full results'); await until(host, () => document.querySelectorAll('.results li').length === 3); await shot(host, 'results');
+  await click(host, 'Full results'); await until(host, () => document.querySelectorAll('.results li').length === 3); check(await host.$$eval('.results li small', (l) => l.filter((x) => / Hassan$/.test(x.textContent)).length === 3), 'the final scoreboard has real names'); await shot(host, 'results');
   await host.reload(); await until(host, () => document.querySelector('.podium')); await click(host, 'Fun awards'); await click(host, 'Full results'); check((await host.$$('.results li')).length === 3, 'a host reload keeps the final results'); await until(host, () => /emailed to you/.test(document.querySelector('#email')?.textContent)); check(mails.length === 2, 'a host reload does not email the answers twice');
   for (const p of phones) await until(p, () => document.querySelector('#status').hidden);
   await new Promise((r) => setTimeout(r, 1000));
