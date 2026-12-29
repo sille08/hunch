@@ -80,7 +80,7 @@ const TEAM_COLORS = ['Red', 'Blue', 'Yellow', 'Green', 'Purple', 'Orange']; // .
 const PLAYERS_KEY = 'hunch-players';
 const USUAL_TIMING = { seconds: 30, hint: 'half', ready: null, auto: null };
 const READY_MINUTES = [1, 2, 3, 5, 7, 10, 15];
-const AUTO_TIMES = [5, 8, 10, 15, 20, 30];
+const AUTO_TIMES = [3, 5, 8, 10, 15, 20, 30];
 const TIMES = [10, 15, 20, 30, 45, 60, 90, 120];
 const HINT_TIMES = [5, 10, 15, 20, 30, 45, 60, 90];
 

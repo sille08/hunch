@@ -26,7 +26,7 @@ Press **Theme** on the host page or at the bottom of the big screen to change th
 
 Before each game, choose the **Time to answer**: the same for every question, from 10 seconds to 2 minutes, or each question's own time from the quiz. Then choose when the **Hint opens**: halfway, after a set number of seconds, when you press **Open the hint** on the big screen, or never.
 
-**Next question** decides how the game moves on. As soon as everyone has answered or time runs out, the answer shows for three seconds and the scores follow by themselves, with the answer still beside them. From the scores, press a button yourself, or let the game go on automatically after 5 to 30 seconds. A poll has no scores, so this applies to its result. In an automatic game the big button counts down. Press it to go sooner, or **Pause** to keep that screen up while you talk.
+**Next question** decides how the game moves on. As soon as everyone has answered or time runs out, the answer shows for three seconds and the scores follow by themselves, with the answer still beside them. From the scores, press a button yourself, or let the game go on automatically after 3 to 30 seconds. A poll has no scores, so this applies to its result. In an automatic game the big button counts down. Press it to go sooner, or **Pause** to keep that screen up while you talk.
 
 The last choices are remembered in that browser.
 
