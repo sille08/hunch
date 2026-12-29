@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { avatarSVG, cleanAvatar, randomAvatar } from '../docs/avatar.js';
+import { PEOPLE_PARTS } from '../docs/people.js';
 import assert from 'node:assert/strict';
 import { Game, blurAt, cleanTiming, interleave, peopleQuestions } from '../docs/game.js';
 import { PROMPTS } from '../docs/prompts.js';
@@ -155,6 +157,24 @@ test('names are unique, and bad avatar data falls back to defaults', (t) => {
   assert.throws(() => g.join({ realName: 'Real Person', name: ' ana ' }), /already uses/);
   assert.throws(() => g.join({ realName: 'Real Person', name: '  ' }), /screen name first/);
   assert.equal(g.join({ realName: 'Real Person', name: 'X', avatar: { color: '"><script>' } }).avatar.color, 0);
+});
+
+test('avatars saved before there were people stay the same creature, and a person cannot carry markup', () => {
+  const old = { color: 3, body: 4, eyes: 4, mouth: 5, hat: 2 };
+  const kept = cleanAvatar(old);
+  assert.equal(kept.human, 0);
+  for (const key of Object.keys(old)) assert.equal(kept[key], old[key]);
+  const bad = avatarSVG({ human: 1, skin: '"><script>', hair: 99, top: -1, wear: 1.5, extra: null });
+  assert.equal(bad, avatarSVG({ human: 1 }));
+});
+
+test('every choice for a person can be drawn, and none looks like another', () => {
+  for (const { key, count } of PEOPLE_PARTS) {
+    const drawn = Array.from({ length: count }, (_, i) => avatarSVG({ human: 1, hair: 4, [key]: i }, 'full'));
+    assert.equal(new Set(drawn).size, count, key);
+    assert.ok(drawn.every((svg) => !/undefined|NaN|null/.test(svg)), key);
+  }
+  for (let i = 0; i < 200; i++) { const a = randomAvatar(); assert.deepEqual(cleanAvatar(a), a); }
 });
 
 const JPEG = `data:image/jpeg;base64,/9j/${'A'.repeat(40)}`;

@@ -203,6 +203,12 @@ try {
       await until(p, () => document.querySelector('.preview image[href]')); await shot(p, 'maker-photo');
     }
     if (i === 0) { await click(p, 'Hat'); await shot(p, 'maker'); }
+    if (i === 1) {
+      for (const tab of ['Body', 'Face', 'Hair', 'Hats', 'Tops', 'Bottoms', 'Shoes', 'Glasses', 'Extras', 'Items', 'Tops']) { await click(p, tab); await p.evaluate(() => scrollTo(0, 330)); await shot(p, `person-${tab.toLowerCase()}`); }
+      await p.click('[aria-label="Resort uniform"]'); await click(p, 'Hats'); await p.click('[aria-label="Captain’s cap"]');
+      await click(p, 'Creature'); check(await p.$$eval('.tabs:not(.kinds) button', (b) => b.map((x) => x.textContent).join()) === 'Colour,Shape,Eyes,Mouth,Hat', 'a player can be a creature instead'); await shot(p, 'creature');
+      await click(p, 'Person'); await click(p, 'Tops'); check(await p.$eval('[aria-label="Resort uniform"]', (b) => b.getAttribute('aria-pressed')) === 'true', 'going back keeps the person as they were');
+    }
     await click(p, 'Next'); await until(p, () => document.querySelector('#about'));
     asked.push(await p.$eval('label[for=about]', (l) => l.textContent)); await p.type('#about', about);
     if (i === 0) await shot(p, 'about');
@@ -252,7 +258,7 @@ try {
     await host.evaluate(() => document.querySelector('#next').click());
     if (kind !== 'poll') { await until(host, () => document.querySelector('.board')); await new Promise((r) => setTimeout(r, 750)); await shot(host, 'board'); await host.evaluate(() => document.querySelector('#next').click()); }
   }
-  await until(host, () => document.querySelector('.podium')); await shot(host, 'end'); await shot(phones[0], 'phone-end');
+  await until(host, () => document.querySelector('.podium')); check(await host.evaluate(() => { const place = document.querySelector('.place:has(q)') ?? document.querySelector('.place:nth-child(2)'); const q = place.querySelector('q') ?? place.insertBefore(document.createElement('q'), place.firstChild); const old = q.textContent; q.textContent = 'Too easy'; const fits = document.documentElement.scrollHeight <= innerHeight; old ? (q.textContent = old) : q.remove(); return fits; }), 'the winners fit the big screen, also with a victory phrase'); await shot(host, 'end'); await shot(phones[0], 'phone-end');
   check(await phones[0].$$eval('.standings li', (l) => l.length === 3 && l.every((x) => / Hassan/.test(x.textContent))) && !!(await phones[0].$('.standings .me')), 'phones show everyone’s final place, with real names'); await phones[0].evaluate(() => scrollTo(0, 9999)); await shot(phones[0], 'phone-end-results');
   await until(host, () => /Try again/.test(document.querySelector('#email').textContent)); await shot(host, 'end-email-failed'); mailWorks = true;
   await click(host, 'Answers not sent. Try again'); await until(host, () => /emailed to you/.test(document.querySelector('#email').textContent));
