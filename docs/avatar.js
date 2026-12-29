@@ -70,8 +70,8 @@ export function cleanAvatar(a) {
   );
 }
 
-/** A random person, or a random creature with `human` 0. The other one is random too, ready for a change of mind. */
-export const randomAvatar = (human = 1) => ({ ...Object.fromEntries(CREATURE_PARTS.map(({ key, count }) => [key, Math.floor(Math.random() * count)])), ...randomPerson(), human });
+/** A random person, or a random creature with `human` 0. The other one is random too, ready for a change of mind. `woman` picks which person. */
+export const randomAvatar = (human = 1, woman) => ({ ...Object.fromEntries(CREATURE_PARTS.map(({ key, count }) => [key, Math.floor(Math.random() * count)])), ...randomPerson(woman), human });
 
 // PeerJS refuses messages over about 16 KB, and a photo travels in one message with the player's answers.
 export const PHOTO_MAX = 11_500;
