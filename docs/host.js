@@ -701,7 +701,8 @@ const VIEWS = {
     closesAt = Infinity;
   },
   board() {
-    music('lobby');
+    sound('scores');
+    music('lobby', 1.2); // after the sound for the scores
     if (state.teams) return teamBoard();
     const top = state.players.slice(0, 6);
     const best = Math.max(1, top[0]?.score ?? 1);

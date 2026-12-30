@@ -150,12 +150,12 @@ export const EFFECTS = {
   crickets(c, o, t) {
     for (const at of [0, 0.62, 1.24]) for (let i = 0; i < 4; i++) pluck(c, o, t + at + i * 0.055, 4300 + i * 40, 0.045, { type: 'sine', gain: 0.25 });
   },
-  /** The drums after a joke. */
-  badumtss(c, o, t) {
-    snare(c, o, t, 0.35);
-    pluck(c, o, t + 0.17, 150, 0.2, { type: 'sine', gain: 0.5, to: 70 });
-    kick(c, o, t + 0.44, 0.5);
-    hiss(c, o, t + 0.44, 1.3, { freq: 5500, gain: 0.22 });
+  /** The usual one: a warm, rising chime that suits both right and wrong answers. */
+  chime(c, o, t) {
+    [60, 67, 72, 76, 79].forEach((note, i) => marimba(c, o, t + i * 0.09, note, 0.2, 0.7));
+    for (const note of [72, 76, 79, 84]) pluck(c, o, t + 0.5, midi(note), 1.3, { type: 'sine', gain: 0.09, attack: 0.02 });
+    pluck(c, o, t + 0.5, midi(48), 1, { gain: 0.16 });
+    hiss(c, o, t + 0.5, 0.9, { freq: 8000, gain: 0.03 });
   },
   /** A cartoon spring. */
   boing(c, o, t) {
@@ -170,30 +170,30 @@ export const EFFECTS = {
     lfo.start(t);
     lfo.stop(t + 0.92);
   },
-  /** Dun, dun, duuun. */
-  dramatic(c, o, t) {
-    const soft = lowpass(c, o, 1500);
-    for (const [root, at, len] of [[50, 0, 0.2], [48, 0.3, 0.2], [44, 0.6, 1.2]]) {
-      for (const n of [root, root + 6, root + 12, root + 15]) hold(c, soft, t + at, midi(n), len, { gain: 0.075, wobble: len > 1 ? 0.01 : 0 });
-      kick(c, o, t + at, 0.45);
-    }
-  },
   tada(c, o, t) {
     const soft = lowpass(c, o, 3000);
     for (const [at, len] of [[0, 0.12], [0.16, 0.9]]) for (const n of [60, 64, 67, 72]) hold(c, soft, t + at, midi(n), len, { gain: 0.06 });
     hiss(c, o, t + 0.16, 1, { freq: 5000, gain: 0.12 });
   },
+
+  // ---- when the scores show ----
+  /** A quick run up, then two bright notes. The music comes in behind it. */
+  scores(c, o, t) {
+    [67, 69, 71, 72, 74, 76].forEach((note, i) => marimba(c, o, t + i * 0.055, note, 0.13, 0.25));
+    for (const [at, len, notes] of [[0.38, 0.2, [71, 74, 79]], [0.6, 1, [72, 76, 79, 84]]]) for (const note of notes) pluck(c, o, t + at, midi(note), len, { gain: 0.09 });
+    kick(c, o, t + 0.6, 0.3);
+    hiss(c, o, t + 0.6, 0.8, { freq: 6000, gain: 0.06 });
+  },
 };
 
 const LATE = ['boom', 'scratch', 'buzzer'];
-const REVEALS = ['badumtss', 'boing', 'dramatic', 'tada'];
 
-/** What to play when an answer shows. `late` means the clock ran out. They take turns, so a joke is not repeated straight away. */
+/** What to play when an answer shows. `late` means the clock ran out. The sounds for that take turns, so a joke is not repeated straight away. */
 export function revealSounds({ options, type }, number, late) {
   const count = (list) => list.reduce((sum, o) => sum + (o.count ?? 0), 0);
   const all = count(options);
   const right = count(options.filter((o) => o.correct));
-  const reveal = !all ? 'crickets' : type === 'poll' ? 'badumtss' : !right ? 'trombone' : right === all && all > 1 ? 'airhorn' : REVEALS[number % REVEALS.length];
+  const reveal = !all ? 'crickets' : type === 'poll' ? 'chime' : !right ? 'trombone' : right === all && all > 1 ? 'airhorn' : 'chime';
   return late ? [LATE[number % LATE.length], reveal] : [reveal];
 }
 

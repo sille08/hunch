@@ -42,7 +42,7 @@ The last choices are remembered in that browser.
 
 ### Music and sounds
 
-The host's computer plays music while people join, think and celebrate, so connect it to speakers. When time runs out there is a boom, a record scratch or a buzzer. The answer then gets a sound that fits: an air horn when everyone was right, a sad trombone when nobody was, and crickets when nobody answered. The button at the bottom of the big screen switches between music and sounds, sounds only, and silence. After a reload, sound comes back at the first click.
+The host's computer plays music while people join, think and celebrate, so connect it to speakers. When time runs out there is a boom, a record scratch or a buzzer. The answer then gets a pleasant chime, or a sound of its own when everyone was right (an air horn), nobody was (a sad trombone) or nobody answered (crickets). The scores arrive with a short jingle. The button at the bottom of the big screen switches between music and sounds, sounds only, and silence. After a reload, sound comes back at the first click.
 
 ### Final results
 
