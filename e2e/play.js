@@ -148,6 +148,8 @@ try {
   await click(b, 'Theme'); await click(host, 'Start the game'); await until(host, () => document.querySelector('.intro')); await shot(host, 'theme-photo-intro');
   await until(b, () => document.querySelector('.answering')); check(!(await b.$('#themes')), 'the theme choices close when a question starts');
   await until(a, () => document.querySelector('.answering')); await shot(host, 'theme-photo-question'); await shot(b, 'theme-phone-photo-question'); await shot(a, 'theme-phone-night-question');
+  const places = (p) => p.$$eval('.answers > *', (all) => all.map((e) => { const r = e.getBoundingClientRect(); const o = e.parentNode.getBoundingClientRect(); return `${r.x > o.x + 5 ? 'right' : 'left'} ${r.y > o.y + 5 ? 'bottom' : 'top'}`; }).join());
+  for (const p of phones) check(await places(p) === 'left top,right top,left bottom,right bottom' && await places(p) === await places(host), 'phones show the answers in the same places as the big screen');
   for (const p of phones) check(await p.$eval('.answers .a2', (e) => getComputedStyle(e).color) === 'rgb(59, 10, 36)', 'the yellow answer keeps dark text');
   await a.evaluate(() => document.querySelectorAll('.answers button')[0].click()); await b.evaluate(() => document.querySelectorAll('.answers button')[1].click());
   await until(host, () => document.querySelector('.revealed')); await shot(host, 'theme-photo-reveal'); await until(b, () => document.querySelector('.right, .wrong')); await until(a, () => document.querySelector('.right, .wrong')); await shot(b, 'theme-phone-photo-result'); await shot(a, 'theme-phone-night-result');
