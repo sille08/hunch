@@ -13,6 +13,7 @@ export const MAX_PLAYERS = 100;
 export const MAX_TEAMS = 6;
 export const REAL_NAME_MAX = 24; // Everyone's final results must fit in one message to a phone.
 const CLOSE_MS = 5000; // A right answer this near the end counts as cutting it close.
+const RUSH = 0.2; // An answer in the first or last fifth of the time gets its own words.
 const MAX_AWARDS = 5; // Six cards fit the big screen, and one is for last place.
 // The joke is on the points, never on the person.
 const LAST_PLACE = [
@@ -521,11 +522,14 @@ export class Game {
       }
       if (!a || !(q.type === 'write' ? this.isRight(a.choice) : q.options[a.choice].correct)) {
         if (a) wrong++;
+        p.lost = p.streak;
+        p.misses = (p.misses ?? 0) + 1;
         p.streak = 0;
         this.gains.set(p.id, 0);
         continue;
       }
       p.streak++;
+      p.misses = 0;
       p.stats.right++;
       p.stats.bestStreak = Math.max(p.stats.bestStreak, p.streak);
       if (q.type === 'people') p.stats.peopleRight++;
@@ -747,6 +751,32 @@ export class Game {
     };
   }
 
+  /** Which of the lists in cheers.js fits a player now. Nothing before the reveal, because it would give the answer away. */
+  mood(p) {
+    if (this.phase === 'board') {
+      const x = this.teams?.[p.team] ?? p;
+      const all = this.teams ? this.rankedTeams() : this.ranked();
+      if (!x.score) return 'zero';
+      if (x.rank === 1) return x.prevRank === 1 ? 'leader' : 'lead';
+      if (all.length > 2 && x.rank === Math.max(...all.map((o) => o.rank))) return 'last';
+      if (x.prevRank && x.rank !== x.prevRank) return x.rank < x.prevRank ? 'up' : 'down';
+      return x.rank <= 3 ? 'podium' : 'steady';
+    }
+    if (this.phase !== 'reveal') return undefined;
+    const q = this.question;
+    const a = this.answers.get(p.id);
+    const gain = this.gains.get(p.id);
+    if (q.subject === p.id) return gain ? 'fooled' : 'known';
+    if (!a) return 'slow';
+    if (q.type === 'poll') return 'voted';
+    if (!gain) return p.lost > 1 ? 'lost' : p.misses > 2 ? 'cold' : 'wrong';
+    if (this.hinted.has(p.id)) return 'hinted';
+    const used = a.ms / (q.seconds * 1000);
+    if (used >= 1 - RUSH) return 'close';
+    if (p.streak > 2) return 'streak';
+    return used <= RUSH ? 'fast' : 'right';
+  }
+
   playerView(p) {
     const a = this.answers.get(p.id);
     const team = this.teams?.[p.team];
@@ -760,6 +790,7 @@ export class Game {
         hint: this.hintFor(p),
         hinted: this.phase === 'reveal' && this.hinted.has(p.id),
         gain: this.phase === 'reveal' ? this.gains.get(p.id) ?? 0 : undefined,
+        mood: this.mood(p),
       },
       players: this.players.size,
       team: team && { ...place(team), color: team.color },

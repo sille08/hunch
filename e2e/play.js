@@ -230,11 +230,11 @@ try {
   check(await host.evaluate(() => !!document.querySelector('.board') && !document.querySelector('#pause').checkVisibility()), 'a paused screen stays'); await click(host, 'Next question');
   await until(p, () => document.querySelector('.answering')); await shot(host, 'points-question'); await shot(p, 'points-phone');
   check(await host.$eval('header p', (e) => e.textContent) === 'Question 2 of 3. No wrong answer, 300 points for answering in time', 'a question with no wrong answer says what it is worth');
-  await answer(); await shot(host, 'points-reveal'); await until(p, () => /\+300/.test(document.body.innerText)); await shot(p, 'points-phone-result'); await until(host, () => document.querySelector('.board')); await shot(host, 'points-board');
+  await answer(); await shot(host, 'points-reveal'); await until(p, () => /\+300/.test(document.body.innerText)); check(await p.$('.cheer'), 'the character says something when the points come'); await shot(p, 'points-phone-result'); await until(host, () => document.querySelector('.board')); await shot(host, 'points-board');
   check(/^Most chosen: /.test(await host.$eval('.board header p', (e) => e.textContent)), 'its points go to the scores'); await click(host, 'Pause'); await click(host, 'Next question');
   await until(p, () => document.querySelector('.answering')); await shot(host, 'truefalse-question'); await shot(p, 'truefalse-phone');
   check(await host.$eval('header p', (e) => e.textContent) === 'True or false? Question 3 of 3' && await p.$$eval('.answers button', (b) => b.map((x) => x.textContent).join()) === 'True,False', 'a true or false question plays');
-  await answer(); await shot(host, 'truefalse-reveal'); await until(p, () => /It was False/.test(document.body.innerText)); await until(host, () => document.querySelector('.board')); await label('^Show the winners in 4$'); await host.reload(); await label('^Show the winners in 5$'); await until(p, () => document.querySelector('#status').hidden);
+  await answer(); await shot(host, 'truefalse-reveal'); await until(p, () => /It was False/.test(document.body.innerText)); await new Promise((r) => setTimeout(r, 800)); await shot(p, 'cheer-wrong'); await until(host, () => document.querySelector('.board')); await label('^Show the winners in 4$'); await host.reload(); await label('^Show the winners in 5$'); await until(p, () => document.querySelector('#status').hidden);
   await until(host, () => document.querySelector('.board')); await label('^Show the winners in'); await until(host, () => document.querySelector('.podium')); check(true, 'after a host reload the game still moves on, up to the winners');
   await click(host, 'Back to quizzes'); await until(host, () => document.querySelector('.quizzes li')); await click(host, 'Play'); await until(host, () => document.querySelector('.modes')); check(await host.$eval('#auto-next', (s) => s.value) === '5', 'the choice is remembered');
   } else if (part === 'teams') {
@@ -278,7 +278,7 @@ try {
       await host.reload(); await until(host, () => document.querySelectorAll('.board li').length === 2);
       check(/^1Front Office/.test(await host.$eval('.board li', (l) => l.textContent)), 'the scoreboard shows teams, also after a host reload');
       for (const p of phones) await until(p, () => document.querySelector('#status').hidden);
-      await new Promise((r) => setTimeout(r, 1000)); await host.click('.board h1'); await loops(1); await shot(host, 'teams-board'); await shot(phones[0], 'phone-teams-board');
+      await new Promise((r) => setTimeout(r, 1000)); await host.click('.board h1'); await loops(1); await shot(host, 'teams-board'); await shot(phones[0], 'phone-teams-board'); check((await Promise.all(phones.map((p) => p.$('.cheer')))).every(Boolean), 'and when the scores come');
     }
     await host.evaluate(() => document.querySelector('#next').click());
   }
