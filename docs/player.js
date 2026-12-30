@@ -328,7 +328,7 @@ function play() {
 
   if (phase === 'question') {
     if (mine.isSubject) return card('secret', 'Poker face!', 'This one is about you. Every wrong guess earns you points, so give nothing away.');
-    if (mine.choice !== null) return card('', 'Locked in', q.type === 'poll' ? 'Waiting for the others.' : 'Now act confident.');
+    if (mine.choice !== null) return card('', 'Locked in', q.type === 'poll' ? 'No wrong answers here. Waiting for the others.' : 'Now act confident.');
     closeThemes(); // The clock is running.
     navigator.vibrate?.(40);
     return show('play answering',
@@ -340,6 +340,7 @@ function play() {
   }
 
   if (phase === 'reveal') {
+    if (q.points) return mine.gain ? card('right', `+${fmt(mine.gain)}`, 'Points for everyone who answered in time.') : card('wrong', 'Too slow', 'Any answer in time earned points.');
     if (q.type === 'poll') return card('', 'Thanks for voting', 'See how the room feels on the big screen.');
     if (mine.isSubject) return card(mine.gain ? 'right' : 'wrong', mine.gain ? `+${fmt(mine.gain)}` : 'They know you too well', mine.gain ? 'You fooled them.' : 'No points for your poker face this time.');
     if (mine.gain) return card('right', `+${fmt(mine.gain)}`, mine.hinted ? 'Half points, because you took the hint.' : mine.streak > 1 ? `${mine.streak} in a row` : 'Good guess!');

@@ -135,6 +135,42 @@ test('polls give no points and skip the scoreboard', (t) => {
   assert.equal(g.phase, 'end');
 });
 
+test('a question with no wrong answer gives everyone who answered in time the same points', (t) => {
+  const { g, clock, players: [a, b, c] } = setup(t, quiz(), [['Ana'], ['Ben'], ['Cat']]);
+  g.quiz.questions.splice(1, 0, ...cleanQuiz({ title: 'T', questions: [{ type: 'poll', text: 'P', seconds: 10, points: 300, options: [{ text: 'Tea' }, { text: 'Coffee' }] }] }).questions);
+  g.next('lobby:-1');
+  const all = (...choices) => {
+    g.openQuestion();
+    [a, b, c].forEach((p, i) => choices[i] !== undefined && g.answer(p, choices[i], g.step));
+    if (g.phase === 'question') g.closeQuestion();
+  };
+  all(0, 0, 1);
+  g.next(g.step);
+  g.next(g.step);
+  g.openQuestion();
+  assert.equal(g.playerView(a).question.points, 300);
+  assert.equal(g.playerView(a).me.hint, undefined);
+  g.answer(a, 0, g.step);
+  clock.t += 9000;
+  g.answer(b, 1, g.step);
+  g.closeQuestion();
+  assert.deepEqual([a, b, c].map((p) => p.score), [1300, 1300, 0], 'speed does not count, and no answer earns nothing');
+  assert.equal(g.playerView(b).me.gain, 300);
+  assert.ok(g.hostView().question.options.every((o) => o.correct === undefined));
+  assert.equal(a.stats.right, 1);
+  g.next(g.step);
+  assert.equal(g.phase, 'board', 'points are followed by the scores');
+  assert.equal(g.hostView().result.text, 'Most chosen: Tea and Coffee');
+  g.next(g.step);
+  all(0);
+  assert.equal(a.score, 1300 + 1100, 'a streak carries on over it');
+});
+
+test('the host’s points are kept between none and the most allowed', () => {
+  const points = (type, points) => cleanQuiz({ title: 'T', questions: [{ type, points, text: 'P', options: [{ text: 'a', correct: true }, { text: 'b' }] }] }).questions[0].points;
+  assert.deepEqual([points('poll', 250), points('poll', 9999), points('poll', -5), points('poll', 'x'), points('quiz', 250)], [250, 1000, undefined, undefined, undefined]);
+});
+
 test('a reloaded host picks the game up where it was', (t) => {
   const { g, clock, players: [a, b] } = setup(t, quiz(), [['Ana'], ['Ben']]);
   g.next('lobby:-1');

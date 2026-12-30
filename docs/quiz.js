@@ -2,7 +2,9 @@
 
 import { cleanPhoto } from './avatar.js';
 
+/** A poll has no wrong answer. Its `points`, if it has any, go to everyone who answers in time. */
 export const TYPES = ['quiz', 'truefalse', 'poll'];
+export const POINTS_MAX = 1000; // As much as a fast right answer, so no question outweighs the rest.
 /** The answers of every true or false question, in the order they are shown. */
 export const TRUE_FALSE = ['True', 'False'];
 export const PICTURE_MAX = 60_000; // Quizzes share about 5 MB of browser storage.
@@ -39,7 +41,8 @@ export function cleanQuiz(raw) {
     const picture = cleanPhoto(q.picture, PICTURE_MAX);
     if (q.picture && !picture) throw new Error(`${label} has a picture that cannot be used. Add it again with Edit.`);
     const hint = type !== 'poll' ? text(q.hint, 120) : '';
-    return { type, text: ask, seconds: clamp(q.seconds, 5, 120, usualSeconds(type)), note: text(q.note, 200), options, ...(hint && { hint }), ...(picture && { picture }) };
+    const points = type === 'poll' ? clamp(q.points, 0, POINTS_MAX, 0) : 0;
+    return { type, text: ask, seconds: clamp(q.seconds, 5, 120, usualSeconds(type)), note: text(q.note, 200), options, ...(hint && { hint }), ...(points && { points }), ...(picture && { picture }) };
   });
 
   const prompts = (Array.isArray(raw.prompts) ? raw.prompts : [])

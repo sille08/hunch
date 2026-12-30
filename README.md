@@ -14,9 +14,11 @@ Phones on mobile data often cannot connect directly. To let them join, open **Mo
 
 Photos are cropped and shrunk on the phone, and go only to the host's browser and the other players. They are never uploaded to a website. The host's tab forgets them when the game is closed, and each phone remembers its own for next time.
 
-Any question can have a picture, for rounds such as "guess the person". It shows on the big screen, not on the phones, and is saved inside the quiz. The picture starts blurred, clears slowly and is fully clear only when the time runs out, so guessing early earns more speed points. In a poll it is clear from the start.
+Any question can have a picture, for rounds such as "guess the person". It shows on the big screen, not on the phones, and is saved inside the quiz. The picture starts blurred, clears slowly and is fully clear only when the time runs out, so guessing early earns more speed points. In a question with no wrong answer it is clear from the start.
 
 A question can also be **True or false**: write a statement and mark which one is right. In a sheet, type True or false under Kind, leave the answers empty, and type True or False under Correct.
+
+For opinions and fun, add **one with no wrong answer** and choose its points, from 0 to 1,000. Everyone who answers in time gets them, whichever answer they pick. With 0 it is only a vote. In a sheet, type No wrong answer under Kind and the number under Points. Poll also works as the Kind.
 
 Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**. To have the same quizzes on every computer you use, see below.
 
@@ -34,7 +36,7 @@ Press **Theme** on the host page or at the bottom of the big screen to change th
 
 Before each game, choose the **Time to answer**: the same for every question, from 10 seconds to 2 minutes, or each question's own time from the quiz. Then choose when the **Hint opens**: halfway, after a set number of seconds, when you press **Open the hint** on the big screen, or never.
 
-**Next question** decides how the game moves on. As soon as everyone has answered or time runs out, the answer shows for three seconds and the scores follow by themselves, with the answer still beside them. From the scores, press a button yourself, or let the game go on automatically after 3 to 30 seconds. A poll has no scores, so this applies to its result. In an automatic game the big button counts down. Press it to go sooner, or **Pause** to keep that screen up while you talk.
+**Next question** decides how the game moves on. As soon as everyone has answered or time runs out, the answer shows for three seconds and the scores follow by themselves, with the answer still beside them. From the scores, press a button yourself, or let the game go on automatically after 3 to 30 seconds. A question with no wrong answer and no points has no scores, so this applies to its result. In an automatic game the big button counts down. Press it to go sooner, or **Pause** to keep that screen up while you talk.
 
 The last choices are remembered in that browser.
 
@@ -69,9 +71,9 @@ In a team game the host names two to six teams, such as shifts or departments, a
 ## Scoring
 
 - A right answer earns 500 points, plus up to 500 for speed and up to 300 for a streak.
-- Halfway through a question, or when the host chose, players can ask for a hint on their phone. A right answer then earns half the points. The hint is the one you wrote for that question, or if there is none, wrong answers are taken away until two answers are left. Polls and true-or-false questions without a written hint have no hint.
+- Halfway through a question, or when the host chose, players can ask for a hint on their phone. A right answer then earns half the points. The hint is the one you wrote for that question, or if there is none, wrong answers are taken away until two answers are left. Questions with no wrong answer, and true-or-false questions without a written hint have no hint.
 - When a question is about you, you cannot answer it. You earn up to 1,000 points for the share of people who guess wrong.
-- Polls give no points.
+- A question with no wrong answer gives the points you set to everyone who answers in time. Speed does not matter, and streaks carry on over it.
 - In a team game, each question earns a team the average of its connected players' points, so a bigger team has no advantage.
 
 ## Code

@@ -1,8 +1,8 @@
 import { SCRIPT, answersLink, cleanScriptUrl, loadScript, saveScript, sendAnswers, sendTest } from './email.js';
-import { MAX_TEAMS, blurAt, cleanTeams, cleanTiming } from './game.js';
+import { MAX_TEAMS, blurAt, cleanTeams, cleanTiming, hasScores } from './game.js';
 import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
 import { shrinkPicture } from './photo.js';
-import { MAX_PROMPTS, PEOPLE_ROUNDS, TRUE_FALSE, usualSeconds } from './quiz.js';
+import { MAX_PROMPTS, PEOPLE_ROUNDS, POINTS_MAX, TRUE_FALSE, usualSeconds } from './quiz.js';
 import { openRoom, savedRoom } from './room.js';
 import { addPhoto, avatar, fmt, h, logo, minutes, mystery, realName, shape } from './shared.js';
 import { changeSound, hurryMusic, music, sound, soundLabel } from './sound.js';
@@ -398,11 +398,11 @@ function answersEmail() {
 
 // ---- editor ----
 
-const KINDS = { quiz: 'Question', truefalse: 'True or false', poll: 'Poll' };
+const KINDS = { quiz: 'Question', truefalse: 'True or false', poll: 'No wrong answer' };
 const ASK = { quiz: 'Ask something', truefalse: 'Write something that is true or false', poll: 'Ask for an opinion' };
 
 const blank = (type) => ({
-  type, text: '', seconds: usualSeconds(type), note: '',
+  type, text: '', seconds: usualSeconds(type), note: '', ...(type === 'poll' && { points: 500 }),
   // A true or false question starts with neither picked, so a forgotten one is noticed when saving.
   options: type === 'truefalse' ? TRUE_FALSE.map((text) => ({ text, correct: false })) : Array.from({ length: 4 }, (_, i) => ({ text: '', correct: type === 'quiz' && i === 0 })),
 });
@@ -476,6 +476,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
             : h('input', { type: 'checkbox', checked: o.correct, onchange: (e) => (o.correct = e.target.checked) }), 'Correct')))),
         h('div', { class: 'row meta' },
           field('Seconds', h('input', { type: 'number', min: 5, max: 120, value: q.seconds, oninput: (e) => (q.seconds = Number(e.target.value)) })),
+          q.type === 'poll' && field(`Points for everyone who answers in time (0 to ${POINTS_MAX}, 0 for none)`, h('input', { type: 'number', min: 0, max: POINTS_MAX, value: q.points ?? 0, oninput: (e) => (q.points = Number(e.target.value)) })),
           q.type !== 'poll' && field('Hint, for half the points (optional)', h('input', { value: q.hint ?? '', maxlength: 120, dir: 'auto', placeholder: either ? 'If empty, there is no hint' : 'If empty, wrong answers are taken away', oninput: (e) => (q.hint = e.target.value) })),
           q.type !== 'poll' && field('Fun fact shown after (optional)', h('input', { value: q.note ?? '', maxlength: 200, dir: 'auto', oninput: (e) => (q.note = e.target.value) }))),
         h('div', { class: 'row tools' },
@@ -519,7 +520,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
         prompts,
         field('How many “who said this?” questions in a game', h('input', { type: 'number', min: 1, max: 20, value: quiz.peopleRounds || PEOPLE_ROUNDS, oninput: (e) => (quiz.peopleRounds = Number(e.target.value)) }))),
       h('h2', {}, 'Questions'), list,
-      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => add('quiz') }, 'Add a question'), h('button', { type: 'button', onclick: () => add('truefalse') }, 'Add a true or false'), h('button', { type: 'button', onclick: () => add('poll') }, 'Add a poll')),
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => add('quiz') }, 'Add a question'), h('button', { type: 'button', onclick: () => add('truefalse') }, 'Add a true or false'), h('button', { type: 'button', onclick: () => add('poll') }, 'Add one with no wrong answer')),
       h('div', { class: 'savebar' }, problem,
         existing && h('button', {
           type: 'button', class: 'quiet',
@@ -666,7 +667,7 @@ const VIEWS = {
     const end = (closesAt = performance.now() + state.remaining);
     show('stage asking', heading(q),
       h('div', { class: 'middle' }, clock, q.about ? avatar(q.about.avatar, 'huge') : q.format === 'who' ? h('div', { class: 'mystery' }, mystery(), h('b', {}, '?')) : picture(q) ?? h('div'), h('div', { class: 'tally' }, h('b', { id: 'tally' }), h('span', {}, 'answered'))),
-      options(q), bar(state.hintButton && h('button', { type: 'button', id: 'give-hint', onclick: (e) => (e.currentTarget.remove(), net.send({ type: 'hint', step: state.step })) }, 'Open the hint'), next('Show the answer')));
+      options(q), bar(state.hintButton && h('button', { type: 'button', id: 'give-hint', onclick: (e) => (e.currentTarget.remove(), net.send({ type: 'hint', step: state.step })) }, 'Open the hint'), next(q.type === 'poll' ? 'Show the votes' : 'Show the answer')));
     music('think');
     const photo = app.querySelector('.picture');
     let last;
@@ -693,7 +694,7 @@ const VIEWS = {
     const who = q.type === 'people' && q.about;
     show('stage asking revealed', heading(q),
       h('div', { class: 'middle' }, who && avatar(who.avatar, 'huge'), picture(q), (who || q.note) && h('p', { class: 'note', dir: 'auto' }, who ? (q.format === 'who' ? `It was ${who.name}!` : `${who.name} said “${q.options.find((o) => o.correct).text}”`) : q.note)),
-      options(q), bar(...(q.type === 'poll' ? moveOn() : [next('Show the scores')])));
+      options(q), bar(...(hasScores(q) ? [next('Show the scores')] : moveOn())));
     music(null);
     // The clock and this screen can disagree by a moment. The second sound waits for the first.
     revealSounds(q, state.number, performance.now() > closesAt - 250).forEach((name, i) => sound(name, i * 1.1));
@@ -773,7 +774,7 @@ function results() {
 
 const picture = (q) => (q.picture ? h('img', { class: 'picture', src: q.picture, alt: 'Picture for this question' }) : null);
 
-const whichQuestion = (q) => `${q.type === 'truefalse' ? 'True or false? ' : ''}${q.type === 'poll' ? 'Poll' : 'Question'} ${state.number} of ${state.total}`;
+const whichQuestion = (q) => `${q.type === 'truefalse' ? 'True or false? ' : ''}Question ${state.number} of ${state.total}${q.type === 'poll' ? `. No wrong answer${q.points ? `, ${fmt(q.points)} points for answering in time` : ''}` : ''}`;
 
 const heading = (q) =>
   h('header', {}, h('p', { dir: 'auto' }, q.format === 'who' ? `Who said this? ${q.prompt}` : q.format === 'what' ? `What did ${q.about.name} say?` : whichQuestion(q)), h('h1', { dir: 'auto' }, q.text));
@@ -829,7 +830,7 @@ let movesAt = 0; // when an automatic game moves on, on this tab's own clock
 const scoresTop = () => h('header', {}, h('h1', {}, 'The scores so far'),
   h('p', { dir: 'auto' }, h('strong', {}, state.result.text), state.result.note && ` ${state.result.note}`));
 
-/** The buttons under the scores, or a poll's result. In an automatic game the big one counts down, and the other stops it. */
+/** The buttons under the scores, or the result of a poll without points. In an automatic game the big one counts down, and the other stops it. */
 function moveOn() {
   const label = state.last ? 'Show the winners' : 'Next question';
   return [h('button', { type: 'button', id: 'pause', hidden: true, onclick: () => net.send({ type: 'pause', step: state.step }) }, 'Pause'), next(label, { 'data-label': label })];
