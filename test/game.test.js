@@ -4,7 +4,7 @@ import { PEOPLE_PARTS, choicesFor, isWoman } from '../docs/people.js';
 import assert from 'node:assert/strict';
 import { Game, LAST_CALL_MS, REVEAL_MS, blurAt, cleanTiming, interleave, peopleQuestions } from '../docs/game.js';
 import { PROMPTS } from '../docs/prompts.js';
-import { cleanQuiz } from '../docs/quiz.js';
+import { cleanQuiz, sameWritten } from '../docs/quiz.js';
 
 const quiz = (extra = {}) =>
   cleanQuiz({
@@ -559,4 +559,95 @@ test('without the automatic choice, the scores still come by themselves and then
   t.mock.timers.tick(10_000);
   t.mock.timers.tick(REVEAL_MS);
   assert.equal(g.step, 'board:1', 'also when time runs out');
+});
+
+const writing = (extra = {}) => quiz({ questions: [{ type: 'write', text: 'Capital?', seconds: 10, note: 'On its own island', options: [{ text: 'Malé' }], ...extra }, { type: 'quiz', text: 'Q2', seconds: 10, options: [{ text: 'yes', correct: true }, { text: 'no' }] }] });
+
+test('players type their own answers, and the host decides which are right', (t) => {
+  const { g, clock, players: [a, b, c, d] } = setup(t, writing(), [['Ana'], ['Ben'], ['Cat'], ['Dan']]);
+  g.next('lobby:-1');
+  g.openQuestion();
+  g.answer(a, 0, g.step);
+  g.answer(a, '   ', g.step);
+  g.answer(a, { text: 'x' }, g.step);
+  assert.equal(g.answers.size, 0, 'only text counts');
+  clock.t += 5000;
+  g.answer(a, ' malé. ', g.step);
+  g.answer(b, 'Male  City', g.step);
+  g.answer(c, "male city!", g.step);
+  for (const view of [g.hostView(), g.playerView(d)]) assert.ok(!/mal/i.test(JSON.stringify(view)), 'nothing typed or expected shows before the question closes');
+  g.answer(d, 'x'.repeat(200), g.step);
+  assert.equal(g.phase, 'judge');
+  assert.deepEqual(g.hostView().question.written.map((w) => [w.text, w.correct, w.count]), [['malé.', true, 1], ['Male City', false, 2], ['x'.repeat(60), false, 1]]);
+  assert.ok(!/city/i.test(JSON.stringify(g.playerView(a))), 'phones only get their own answer');
+  assert.equal(a.score, 0);
+
+  g.judge('judge:9', 'Male City', true);
+  assert.equal(b.score + g.rightWords().length, 1, 'a stale tap is ignored');
+  g.judge(g.step, 'Male City', true);
+  g.next(g.step);
+  assert.equal(g.phase, 'reveal');
+  assert.deepEqual([a, b, c, d].map((p) => p.score), [750, 750, 750, 0]);
+  assert.deepEqual(g.playerView(d).question.right, ['Malé', 'Male City']);
+  g.next(g.step);
+  assert.deepEqual(g.hostView().result, { text: 'Answer: Malé or Male City', note: 'On its own island' });
+});
+
+test('an answer still being typed when time runs out counts, but only for a moment', (t) => {
+  const { g, clock, players: [a, b] } = setup(t, writing(), [['Ana'], ['Ben']]);
+  g.next('lobby:-1');
+  g.openQuestion();
+  clock.t += 10_000;
+  g.closeQuestion();
+  clock.t += 500;
+  g.answer(a, 'Malé', 'question:0');
+  clock.t += LAST_CALL_MS;
+  g.answer(b, 'Malé', 'question:0');
+  assert.equal(g.answers.size, 1);
+  g.next(g.step);
+  assert.deepEqual([a.score, b.score, a.stats.leastLeft], [500, 0, 0]);
+});
+
+test('judging waits for the host, survives a reload, and is skipped without answers', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { g, players: [a] } = setup(t, quiz({ questions: [{ type: 'write', text: 'One?' }, { type: 'write', text: 'Two?' }] }), [['Ana'], ['Ben']]);
+  g.next('lobby:-1');
+  g.openQuestion();
+  g.answer(a, 'Tea', g.step);
+  g.next(g.step);
+  g.judge(g.step, 'tea', true);
+  const back = Game.restore(JSON.parse(JSON.stringify(g.snapshot())), { now: g.now });
+  t.after(() => back.destroy());
+  t.mock.timers.tick(600_000);
+  assert.equal(back.phase, 'judge');
+  assert.equal(back.hostView().question.written[0].correct, true);
+  back.judge(back.step, 'Tea', false);
+  back.next(back.step);
+  assert.equal(back.result().text, 'Nobody had it right');
+  back.next(back.step);
+  back.next(back.step);
+  back.openQuestion();
+  back.next(back.step);
+  assert.equal(back.phase, 'judge');
+  t.mock.timers.tick(LAST_CALL_MS);
+  assert.equal(back.phase, 'reveal');
+});
+
+test('typed answers match without fuss, but different numbers stay apart', () => {
+  assert.equal(sameWritten(' It’s  FINE! '), sameWritten("its fine"));
+  assert.equal(sameWritten('male'), sameWritten('Malé'));
+  assert.notEqual(sameWritten('ބަ'), sameWritten('ބި'), 'Thaana vowels are letters, not accents');
+  assert.notEqual(sameWritten('1.5'), sameWritten('15'));
+  assert.notEqual(sameWritten('-5'), sameWritten('5'));
+  assert.equal(sameWritten('?!'), '?!');
+});
+
+test('a hundred long answers still fit in one message to a phone', (t) => {
+  const { g, players } = setup(t, writing(), Array.from({ length: 100 }, (_, i) => [`P${i}`]));
+  g.next('lobby:-1');
+  g.openQuestion();
+  players.forEach((p, i) => g.answer(p, `${i} ${'ޝ'.repeat(60)}`, g.step));
+  g.written().forEach((w) => g.judge(g.step, w.text, true));
+  g.next(g.step);
+  assert.ok(new TextEncoder().encode(JSON.stringify(g.playerView(players[0]))).length < 16_000);
 });
