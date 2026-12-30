@@ -8,8 +8,8 @@ test('the reveal sound fits how the room did', () => {
   assert.deepEqual(revealSounds(q(3, 0), 1, false), ['airhorn']);
   assert.deepEqual(revealSounds(q(0, 3), 1, false), ['trombone']);
   assert.deepEqual(revealSounds(q(0, 0), 1, false), ['crickets']);
-  assert.deepEqual(revealSounds({ type: 'poll', options: [{ count: 2 }, { count: 1 }] }, 1, false), ['badumtss']);
-  assert.notDeepEqual(revealSounds(q(1, 1), 1, false), revealSounds(q(1, 1), 2, false));
+  assert.deepEqual(revealSounds({ type: 'poll', options: [{ count: 2 }, { count: 1 }] }, 1, false), ['chime']);
+  for (const n of [1, 2, 3, 4]) assert.deepEqual(revealSounds(q(3, 1), n, false), ['chime']);
 });
 
 test('running out of time adds its own sound first, and they take turns', () => {
