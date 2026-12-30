@@ -112,6 +112,9 @@ export function cleanTiming({ seconds, hint, ready, auto } = {}) {
   return { seconds: same, hint: fits ? hint : 'half', ready: Number.isInteger(ready) && ready >= 30 && ready <= 1800 ? ready : null, auto: Number.isInteger(auto) && auto >= 3 && auto <= 60 ? auto : null };
 }
 
+/** Whether a question changes the scores. A poll does only when the host gave it points. */
+export const hasScores = (q) => q.type !== 'poll' || q.points > 0;
+
 /** Whether a question has a hint to give: its own, or wrong answers to take away. */
 export const canHint = (q) =>
   q.type !== 'poll' && (!!q.hint || (q.options.some((o) => o.correct) && q.options.filter((o) => !o.correct).length > 1));
@@ -262,13 +265,13 @@ export class Game {
     if (step !== this.step) return;
     if (this.phase === 'lobby') this.start();
     else if (this.phase === 'question') this.closeQuestion();
-    else if (this.phase === 'reveal') this.question.type === 'poll' ? this.nextQuestion() : this.showBoard();
+    else if (this.phase === 'reveal') hasScores(this.question) ? this.showBoard() : this.nextQuestion();
     else if (this.phase === 'board') this.nextQuestion();
   }
 
-  /** Whether the answer is up and the scores come next. A poll has no scores, so its result counts as the last screen. */
+  /** Whether the answer is up and the scores come next. A poll without points has no scores, so its result counts as the last screen. */
   get scoresNext() {
-    return this.phase === 'reveal' && this.question.type !== 'poll';
+    return this.phase === 'reveal' && hasScores(this.question);
   }
 
   /** The scores always follow the answer. From there an automatic game goes on after a while, or sooner if the host presses the button. */
@@ -445,7 +448,7 @@ export class Game {
     clearTimeout(this.timer);
     clearTimeout(this.hintTimer);
     this.phase = 'reveal';
-    if (this.question.type !== 'poll') this.scoreQuestion();
+    if (hasScores(this.question)) this.scoreQuestion();
     this.waitToMove();
     this.changed();
   }
@@ -455,6 +458,11 @@ export class Game {
     let wrong = 0;
     for (const p of this.guessers()) {
       const a = this.answers.get(p.id);
+      if (q.type === 'poll') {
+        // Nothing to be right about, so speed does not count and a streak neither grows nor ends.
+        this.addPoints(p, a ? q.points : 0);
+        continue;
+      }
       if (!a || !q.options[a.choice].correct) {
         if (a) wrong++;
         p.streak = 0;
@@ -608,6 +616,7 @@ export class Game {
       prompt: q.prompt,
       about: q.about && (q.format === 'what' || shown) ? { ...q.about, avatar: this.face(q.about.avatar) } : undefined,
       seconds: q.seconds,
+      points: q.points,
       note: shown ? q.note : undefined,
       options:
         this.phase === 'intro'
@@ -624,6 +633,11 @@ export class Game {
   /** The answer in words, kept beside the scores because its own screen is short. */
   result() {
     const { type, format, about, options, note } = this.question;
+    if (type === 'poll') {
+      const votes = options.map((_, i) => [...this.answers.values()].filter((a) => a.choice === i).length);
+      const most = Math.max(...votes);
+      return { text: most ? `Most chosen: ${options.filter((_, i) => votes[i] === most).map((o) => o.text).join(' and ')}` : 'Nobody answered' };
+    }
     const right = options.filter((o) => o.correct).map((o) => o.text);
     if (type !== 'people') return { text: `Answer: ${right.join(' or ')}`, note };
     return { text: format === 'who' ? `It was ${about.name}!` : `${about.name} said “${right[0]}”` };

@@ -1,27 +1,29 @@
 // Quizzes as spreadsheets: reads .xlsx and .csv, writes .xlsx. No browser screens here, so Node can run and test it.
 // An .xlsx file is a zip of XML files. Photos are separate files inside it, pinned to a row.
 
-import { MAX_PROMPTS, PEOPLE_ROUNDS, TRUE_FALSE, usualSeconds } from './quiz.js';
+import { MAX_PROMPTS, PEOPLE_ROUNDS, POINTS_MAX, TRUE_FALSE, usualSeconds } from './quiz.js';
 
-const COLUMNS = ['Number', 'Kind', 'Question', 'Answer A', 'Answer B', 'Answer C', 'Answer D', 'Correct', 'Seconds', 'Hint', 'Fun fact', 'Picture'];
-const WIDTHS = [9, 18, 50, 24, 24, 24, 24, 10, 10, 40, 40, 20];
+const COLUMNS = ['Number', 'Kind', 'Question', 'Answer A', 'Answer B', 'Answer C', 'Answer D', 'Correct', 'Seconds', 'Points', 'Hint', 'Fun fact', 'Picture'];
+const WIDTHS = [9, 18, 50, 24, 24, 24, 24, 10, 10, 10, 40, 40, 20];
 const OTHER_NAMES = { type: 'kind', 'correct answer': 'correct', time: 'seconds', note: 'fun fact', photo: 'picture' };
 const LETTERS = 'ABCD';
 const TRUE_FALSE_KIND = /^(true ?(or|\/|&|and)? ?false|t ?\/ ?f)\??$/;
+const POLL_KIND = /^(poll|no (wrong|right) answers?)$/;
 const MAX_QUESTIONS = 60;
 const HELP = [
   'How to use this sheet',
   '',
   'Questions tab: one question in each row. The order in the sheet is the order in the game.',
-  'Kind: type Poll for a question with no right answer, or True or false for a statement to judge. Any other word is only a label for you.',
+  'Kind: type No wrong answer for a question where every answer is fine, or True or false for a statement to judge. Any other word is only a label for you.',
   'True or false: leave Answer A to Answer D empty, and type True or False under Correct.',
   'Question: up to 160 characters.',
   'Answer A to Answer D: up to 80 characters each. Leave C and D empty if you need only two answers.',
   'Correct: the letter of the right answer. For more than one, type A, C.',
-  'Seconds: time to answer, from 5 to 120. Empty means 30, or 20 for a poll.',
+  'Seconds: time to answer, from 5 to 120. Empty means 30, or 20 for a question with no wrong answer.',
+  `Points: only for a question with no wrong answer. Everyone who answers in time gets them, from 0 to ${POINTS_MAX}. Empty means no points.`,
   'Hint: up to 120 characters. Players can ask for it halfway through the time, for half the points. If empty, the hint takes away wrong answers instead.',
   'Fun fact: shown after the answer, up to 200 characters. You can leave it empty.',
-  'Picture: insert a photo and place it inside the row of its question. Links do not work. It starts blurred and is fully clear when the time runs out. In a poll it is clear from the start.',
+  'Picture: insert a photo and place it inside the row of its question. Links do not work. It starts blurred and is fully clear when the time runs out. In a question with no wrong answer it is clear from the start.',
   '',
   `Quiz tab: the title, and up to ${MAX_PROMPTS} of your own questions about the players. Each player gets a different one when they join. If yours run out, the game uses its own.`,
   '',
@@ -337,7 +339,7 @@ export async function readSheet(bytes, fileName = '') {
     if (!text && !answers.some(Boolean)) continue;
     used.add(row);
     const kind = key(get('kind'));
-    const type = kind === 'poll' ? 'poll' : TRUE_FALSE_KIND.test(kind) ? 'truefalse' : 'quiz';
+    const type = POLL_KIND.test(kind) ? 'poll' : TRUE_FALSE_KIND.test(kind) ? 'truefalse' : 'quiz';
     if (type === 'truefalse') {
       const typed = answers.filter(Boolean).map(key).sort().join();
       if (!typed) answers = [...TRUE_FALSE, '', ''];
@@ -350,6 +352,7 @@ export async function readSheet(bytes, fileName = '') {
     const note = get('fun fact');
     const hint = get('hint');
     const seconds = get('seconds');
+    const points = get('points');
     const correct = get('correct');
     const photos = tab.pictures.get(row) ?? [];
 
@@ -360,7 +363,9 @@ export async function readSheet(bytes, fileName = '') {
     if (answers.filter(Boolean).length < 2) say('needs at least two answers.');
     if (seconds && !(Number(seconds) >= 5 && Number(seconds) <= 120)) say('needs a number from 5 to 120 under Seconds.');
     if (hint.length > 120) say(`has a hint of ${hint.length} characters. The most is 120.`);
-    if (hint && type === 'poll') say('is a poll, which cannot have a hint. Clear its Hint.');
+    if (hint && type === 'poll') say('has no wrong answer, so it cannot have a hint. Clear its Hint.');
+    if (points && type !== 'poll') say('has Points, which are only for a question with no wrong answer. Clear them, or type No wrong answer under Kind.');
+    else if (points && !(Number.isInteger(Number(points)) && Number(points) >= 0 && Number(points) <= POINTS_MAX)) say(`needs a whole number from 0 to ${POINTS_MAX} under Points.`);
     if (photos.length > 1) say('has more than one picture. Keep one.');
     const right = type === 'poll' ? [] : rightAnswers(correct, answers);
     if (type === 'truefalse' && right?.length > 1) say('cannot be both true and false. Type True or False under Correct.');
@@ -370,6 +375,7 @@ export async function readSheet(bytes, fileName = '') {
       seconds: Number(seconds) || usualSeconds(type),
       options: answers.map((a, i) => ({ text: a, correct: !!right?.includes(i) })).filter((o) => o.text),
       ...(hint && { hint }),
+      ...(Number(points) && { points: Number(points) }),
       ...(photos[0] && { picture: photos[0] }),
     });
   }
@@ -423,13 +429,13 @@ export function writeSheet({ title, questions, prompts = [], peopleRounds }) {
     const lines = Math.max(...[[q.text, 2], [q.hint, COLUMNS.indexOf('Hint')], [q.note, COLUMNS.indexOf('Fun fact')], ...q.options.map((o, k) => [o.text, 3 + k])].map(([t, c]) => Math.ceil(((t ?? '').length * 1.2) / WIDTHS[c]) || 1));
     if (q.picture) pictures.push({ row: i + 1, data: Uint8Array.from(atob(q.picture.split(',')[1]), (c) => c.charCodeAt(0)) });
     rows.push([[
-      [i + 1, NUMBER], [q.type === 'poll' ? 'Poll' : q.type === 'truefalse' ? 'True or false' : q.kind || 'Question', TEXT], [q.text, TEXT],
+      [i + 1, NUMBER], [q.type === 'poll' ? 'No wrong answer' : q.type === 'truefalse' ? 'True or false' : q.kind || 'Question', TEXT], [q.text, TEXT],
       ...[0, 1, 2, 3].map((k) => [q.options[k]?.text, TEXT]),
-      [q.type === 'poll' ? '' : right, TEXT], [q.seconds, NUMBER], [q.hint, TEXT], [q.note, TEXT], ['', TEXT],
+      [q.type === 'poll' ? '' : right, TEXT], [q.seconds, NUMBER], [q.points, NUMBER], [q.hint, TEXT], [q.note, TEXT], ['', TEXT],
     ], Math.max(q.picture ? 96 : 0, 15 * lines)]);
   });
   // Empty rows for new questions, already marked as text.
-  while (rows.length <= MAX_QUESTIONS) rows.push([COLUMNS.map((c) => ['', ['Number', 'Seconds'].includes(c) ? NUMBER : TEXT])]);
+  while (rows.length <= MAX_QUESTIONS) rows.push([COLUMNS.map((c) => ['', ['Number', 'Seconds', 'Points'].includes(c) ? NUMBER : TEXT])]);
 
   const settings = [['Title', title], ['Questions about players', peopleRounds || PEOPLE_ROUNDS], ...Array.from({ length: MAX_PROMPTS }, (_, i) => [`Player prompt ${i + 1}`, prompts[i]])]
     .map(([label, value]) => [[[label, HEADING], [value, typeof value === 'number' ? NUMBER : TEXT]]]);

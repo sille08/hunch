@@ -64,7 +64,7 @@ test('hints come back from a sheet, and hints that cannot be used are reported',
   assert.equal(quiz.questions[0].hint, 'Think again');
   assert.deepEqual(cleanQuiz(await readSheet(writeSheet(quiz))), quiz);
   const sheet = (row) => readSheet(new TextEncoder().encode(`Question,Answer A,Answer B,Correct,Seconds,Kind,Hint\n${row}`));
-  await assert.rejects(sheet('Q,Yes,No,,,Poll,Think'), /Row 2 is a poll/);
+  await assert.rejects(sheet('Q,Yes,No,,,Poll,Think'), /Row 2 has no wrong answer/);
   await assert.rejects(sheet(`Q,Yes,No,A,,,${'x'.repeat(121)}`), /hint of 121 characters/);
 });
 
@@ -84,4 +84,16 @@ test('a true or false question needs exactly one right answer', () => {
   assert.throws(() => make(), /needs a correct answer/);
   assert.throws(() => make(true, true), /both true and false/);
   assert.equal(make(false, true).questions[0].options[1].correct, true);
+});
+
+test('questions with no wrong answer keep their points in a sheet', async () => {
+  const options = [{ text: 'Tea' }, { text: 'Coffee' }];
+  const quiz = cleanQuiz({ title: 'T', questions: [{ type: 'poll', text: 'Best?', points: 250, options }, { type: 'poll', text: 'Why?', options }] });
+  assert.deepEqual(cleanQuiz(await readSheet(writeSheet(quiz))), quiz);
+  const sheet = (...rows) => readSheet(new TextEncoder().encode(['Question,Answer A,Answer B,Correct,Kind,Points', ...rows].join('\n')));
+  assert.deepEqual((await sheet('Q,a,b,,no wrong answer,300', 'Q,a,b,,Poll,')).questions.map((q) => [q.type, q.points]), [['poll', 300], ['poll', undefined]]);
+  await assert.rejects(sheet('Q,a,b,A,,300', 'Q,a,b,,Poll,lots', 'Q,a,b,,Poll,1001'), (e) => {
+    for (const s of ['Row 2 has Points', 'Row 3 needs a whole number', 'Row 4 needs a whole number']) assert.ok(e.message.includes(s), s);
+    return true;
+  });
 });
