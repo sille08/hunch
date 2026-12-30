@@ -9,13 +9,15 @@ const OTHER_NAMES = { type: 'kind', 'correct answer': 'correct', time: 'seconds'
 const LETTERS = 'ABCD';
 const TRUE_FALSE_KIND = /^(true ?(or|\/|&|and)? ?false|t ?\/ ?f)\??$/;
 const POLL_KIND = /^(poll|no (wrong|right) answers?)$/;
+const WRITE_KIND = /^(write|(writing|written)( (question|answer))?)$/;
 const MAX_QUESTIONS = 60;
 const HELP = [
   'How to use this sheet',
   '',
   'Questions tab: one question in each row. The order in the sheet is the order in the game.',
-  'Kind: type No wrong answer for a question where every answer is fine, or True or false for a statement to judge. Any other word is only a label for you.',
+  'Kind: type No wrong answer for a question where every answer is fine, True or false for a statement to judge, or Writing question to let players type their own answer. Any other word is only a label for you.',
   'True or false: leave Answer A to Answer D empty, and type True or False under Correct.',
+  'Writing question: you decide in the game which answers are right. Answer A to Answer D can hold answers that start out marked right, or stay empty. Leave Correct empty.',
   'Question: up to 160 characters.',
   'Answer A to Answer D: up to 80 characters each. Leave C and D empty if you need only two answers.',
   'Correct: the letter of the right answer. For more than one, type A, C.',
@@ -339,7 +341,7 @@ export async function readSheet(bytes, fileName = '') {
     if (!text && !answers.some(Boolean)) continue;
     used.add(row);
     const kind = key(get('kind'));
-    const type = POLL_KIND.test(kind) ? 'poll' : TRUE_FALSE_KIND.test(kind) ? 'truefalse' : 'quiz';
+    const type = POLL_KIND.test(kind) ? 'poll' : TRUE_FALSE_KIND.test(kind) ? 'truefalse' : WRITE_KIND.test(kind) ? 'write' : 'quiz';
     if (type === 'truefalse') {
       const typed = answers.filter(Boolean).map(key).sort().join();
       if (!typed) answers = [...TRUE_FALSE, '', ''];
@@ -360,14 +362,15 @@ export async function readSheet(bytes, fileName = '') {
     if (text.length > 160) say(`has a question of ${text.length} characters. The most is 160.`);
     answers.forEach((a, i) => a.length > 80 && say(`has ${a.length} characters in Answer ${LETTERS[i]}. The most is 80.`));
     if (note.length > 200) say(`has a fun fact of ${note.length} characters. The most is 200.`);
-    if (answers.filter(Boolean).length < 2) say('needs at least two answers.');
+    if (type !== 'write' && answers.filter(Boolean).length < 2) say('needs at least two answers.');
     if (seconds && !(Number(seconds) >= 5 && Number(seconds) <= 120)) say('needs a number from 5 to 120 under Seconds.');
     if (hint.length > 120) say(`has a hint of ${hint.length} characters. The most is 120.`);
     if (hint && type === 'poll') say('has no wrong answer, so it cannot have a hint. Clear its Hint.');
     if (points && type !== 'poll') say('has Points, which are only for a question with no wrong answer. Clear them, or type No wrong answer under Kind.');
     else if (points && !(Number.isInteger(Number(points)) && Number(points) >= 0 && Number(points) <= POINTS_MAX)) say(`needs a whole number from 0 to ${POINTS_MAX} under Points.`);
     if (photos.length > 1) say('has more than one picture. Keep one.');
-    const right = type === 'poll' ? [] : rightAnswers(correct, answers);
+    if (type === 'write' && correct) say('is a writing question, so every answer in it counts as right. Clear its Correct, or change its Kind.');
+    const right = type === 'poll' ? [] : type === 'write' ? [0, 1, 2, 3] : rightAnswers(correct, answers);
     if (type === 'truefalse' && right?.length > 1) say('cannot be both true and false. Type True or False under Correct.');
     if (!right) say(type === 'truefalse' ? 'needs True or False under Correct.' : correct ? `says the correct answer is “${correct.slice(0, 40)}”, which is not one of its answers. Type A, B, C or D.` : 'has no correct answer. Type A, B, C or D under Correct.');
     questions.push({
@@ -419,7 +422,7 @@ function jpegSize(bytes) {
   return [1, 1];
 }
 
-/** The bytes of an .xlsx for a quiz. A question may carry a `kind` label to show in place of "Question". */
+/** The bytes of an .xlsx for a quiz. A question may carry a `kind` label to show in place of "MCQ question". */
 export function writeSheet({ title, questions, prompts = [], peopleRounds }) {
   const pictures = [];
   const rows = [[COLUMNS.map((c) => [c, HEADING]), 24]];
@@ -429,9 +432,9 @@ export function writeSheet({ title, questions, prompts = [], peopleRounds }) {
     const lines = Math.max(...[[q.text, 2], [q.hint, COLUMNS.indexOf('Hint')], [q.note, COLUMNS.indexOf('Fun fact')], ...q.options.map((o, k) => [o.text, 3 + k])].map(([t, c]) => Math.ceil(((t ?? '').length * 1.2) / WIDTHS[c]) || 1));
     if (q.picture) pictures.push({ row: i + 1, data: Uint8Array.from(atob(q.picture.split(',')[1]), (c) => c.charCodeAt(0)) });
     rows.push([[
-      [i + 1, NUMBER], [q.type === 'poll' ? 'No wrong answer' : q.type === 'truefalse' ? 'True or false' : q.kind || 'Question', TEXT], [q.text, TEXT],
+      [i + 1, NUMBER], [q.type === 'poll' ? 'No wrong answer' : q.type === 'truefalse' ? 'True or false' : q.type === 'write' ? 'Writing question' : q.kind || 'MCQ question', TEXT], [q.text, TEXT],
       ...[0, 1, 2, 3].map((k) => [q.options[k]?.text, TEXT]),
-      [q.type === 'poll' ? '' : right, TEXT], [q.seconds, NUMBER], [q.points, NUMBER], [q.hint, TEXT], [q.note, TEXT], ['', TEXT],
+      [['poll', 'write'].includes(q.type) ? '' : right, TEXT], [q.seconds, NUMBER], [q.points, NUMBER], [q.hint, TEXT], [q.note, TEXT], ['', TEXT],
     ], Math.max(q.picture ? 96 : 0, 15 * lines)]);
   });
   // Empty rows for new questions, already marked as text.

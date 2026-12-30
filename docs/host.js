@@ -398,8 +398,8 @@ function answersEmail() {
 
 // ---- editor ----
 
-const KINDS = { quiz: 'Question', truefalse: 'True or false', poll: 'No wrong answer' };
-const ASK = { quiz: 'Ask something', truefalse: 'Write something that is true or false', poll: 'Ask for an opinion' };
+const KINDS = { quiz: 'MCQ question', write: 'Writing question', truefalse: 'True or false', poll: 'No wrong answer' };
+const ASK = { quiz: 'Ask something', write: 'Ask something players answer in their own words', truefalse: 'Write something that is true or false', poll: 'Ask for an opinion' };
 
 const blank = (type) => ({
   type, text: '', seconds: usualSeconds(type), note: '', ...(type === 'poll' && { points: 500 }),
@@ -464,20 +464,22 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
   const drawQuestions = () =>
     list.replaceChildren(...quiz.questions.map((q, i) => {
       const either = q.type === 'truefalse';
+      const write = q.type === 'write';
       while (!either && q.options.length < 4) q.options.push({ text: '', correct: false });
       return h('fieldset', {},
         h('legend', {}, `${i + 1}. ${KINDS[q.type]}`),
         h('textarea', { rows: 2, maxlength: 160, dir: 'auto', 'aria-label': `Text of question ${i + 1}`, placeholder: ASK[q.type], oninput: (e) => (q.text = e.target.value) }, q.text),
         pictureRow(q, i),
+        write && h('p', {}, 'Players type their own answer. When time is up, you see every answer and tap the right ones. Any you fill in here are marked for you, and you can still change that in the game.'),
         h('div', { class: 'options' }, q.options.map((o, k) => h('div', { class: `option a${k}` }, shape(k),
-          either ? h('strong', {}, o.text) : h('input', { value: o.text, maxlength: 80, dir: 'auto', 'aria-label': `Answer ${k + 1}`, placeholder: k < 2 ? `Answer ${k + 1}` : `Answer ${k + 1} (optional)`, oninput: (e) => (o.text = e.target.value) }),
-          q.type !== 'poll' && h('label', { class: 'tick' }, either
+          either ? h('strong', {}, o.text) : h('input', { value: o.text, maxlength: 80, dir: 'auto', 'aria-label': `${write ? 'Right answer' : 'Answer'} ${k + 1}`, placeholder: write ? `Right answer ${k + 1} (optional)` : k < 2 ? `Answer ${k + 1}` : `Answer ${k + 1} (optional)`, oninput: (e) => (o.text = e.target.value) }),
+          !write && q.type !== 'poll' && h('label', { class: 'tick' }, either
             ? h('input', { type: 'radio', name: `correct-${i}`, checked: o.correct, onchange: () => q.options.forEach((other) => (other.correct = other === o)) })
             : h('input', { type: 'checkbox', checked: o.correct, onchange: (e) => (o.correct = e.target.checked) }), 'Correct')))),
         h('div', { class: 'row meta' },
           field('Seconds', h('input', { type: 'number', min: 5, max: 120, value: q.seconds, oninput: (e) => (q.seconds = Number(e.target.value)) })),
           q.type === 'poll' && field(`Points for everyone who answers in time (0 to ${POINTS_MAX}, 0 for none)`, h('input', { type: 'number', min: 0, max: POINTS_MAX, value: q.points ?? 0, oninput: (e) => (q.points = Number(e.target.value)) })),
-          q.type !== 'poll' && field('Hint, for half the points (optional)', h('input', { value: q.hint ?? '', maxlength: 120, dir: 'auto', placeholder: either ? 'If empty, there is no hint' : 'If empty, wrong answers are taken away', oninput: (e) => (q.hint = e.target.value) })),
+          q.type !== 'poll' && field('Hint, for half the points (optional)', h('input', { value: q.hint ?? '', maxlength: 120, dir: 'auto', placeholder: either || write ? 'If empty, there is no hint' : 'If empty, wrong answers are taken away', oninput: (e) => (q.hint = e.target.value) })),
           q.type !== 'poll' && field('Fun fact shown after (optional)', h('input', { value: q.note ?? '', maxlength: 200, dir: 'auto', oninput: (e) => (q.note = e.target.value) }))),
         h('div', { class: 'row tools' },
           h('button', { type: 'button', class: 'quiet', disabled: i === 0, onclick: () => move(i, -1) }, 'Move up'),
@@ -520,7 +522,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
         prompts,
         field('How many “who said this?” questions in a game', h('input', { type: 'number', min: 1, max: 20, value: quiz.peopleRounds || PEOPLE_ROUNDS, oninput: (e) => (quiz.peopleRounds = Number(e.target.value)) }))),
       h('h2', {}, 'Questions'), list,
-      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => add('quiz') }, 'Add a question'), h('button', { type: 'button', onclick: () => add('truefalse') }, 'Add a true or false'), h('button', { type: 'button', onclick: () => add('poll') }, 'Add one with no wrong answer')),
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => add('quiz') }, 'Add a MCQ question'), h('button', { type: 'button', onclick: () => add('write') }, 'Add a writing question'), h('button', { type: 'button', onclick: () => add('truefalse') }, 'Add a true or false'), h('button', { type: 'button', onclick: () => add('poll') }, 'Add one with no wrong answer')),
       h('div', { class: 'savebar' }, problem,
         existing && h('button', {
           type: 'button', class: 'quiet',
@@ -667,7 +669,7 @@ const VIEWS = {
     const end = (closesAt = performance.now() + state.remaining);
     show('stage asking', heading(q),
       h('div', { class: 'middle' }, clock, q.about ? avatar(q.about.avatar, 'huge') : q.format === 'who' ? h('div', { class: 'mystery' }, mystery(), h('b', {}, '?')) : picture(q) ?? h('div'), h('div', { class: 'tally' }, h('b', { id: 'tally' }), h('span', {}, 'answered'))),
-      options(q), bar(state.hintButton && h('button', { type: 'button', id: 'give-hint', onclick: (e) => (e.currentTarget.remove(), net.send({ type: 'hint', step: state.step })) }, 'Open the hint'), next(q.type === 'poll' ? 'Show the votes' : 'Show the answer')));
+      q.type === 'write' ? h('p', { class: 'note type-it' }, 'Type your answer on your phone') : options(q), bar(state.hintButton && h('button', { type: 'button', id: 'give-hint', onclick: (e) => (e.currentTarget.remove(), net.send({ type: 'hint', step: state.step })) }, 'Open the hint'), next(q.type === 'write' ? 'Stop and see the answers' : q.type === 'poll' ? 'Show the votes' : 'Show the answer')));
     music('think');
     const photo = app.querySelector('.picture');
     let last;
@@ -689,8 +691,26 @@ const VIEWS = {
     tick();
     ticker = setInterval(tick, 100);
   },
+  /** The host decides which typed answers are right. */
+  judge() {
+    const q = state.question;
+    show('stage judging', heading(q),
+      h('p', { class: 'note', dir: 'auto' }, h('span', { id: 'judge-help' }), q.expected.length > 0 && ` Expected: ${q.expected.join(' or ')}`),
+      h('ul', { id: 'written', class: 'written' }), bar(next('')));
+    music(null);
+  },
   reveal() {
     const q = state.question;
+    if (q.type === 'write') {
+      show('stage judging revealed', heading(q),
+        h('div', { class: 'middle' }, picture(q), h('p', { class: 'note', dir: 'auto' }, q.right.length ? `Answer: ${q.right.join(' or ')}` : 'Nobody had it right', q.note && h('small', {}, q.note))),
+        h('ul', { class: 'written' }, [...q.written].sort((a, b) => b.correct - a.correct || b.count - a.count).map((w) => h('li', { class: w.correct ? 'yes' : 'dim' }, h('span', { dir: 'auto' }, w.text), h('b', {}, w.count)))),
+        bar(next('Show the scores')));
+      music(null);
+      revealSounds({ type: q.type, options: q.written }, state.number, false).forEach((name) => sound(name));
+      closesAt = Infinity;
+      return;
+    }
     const who = q.type === 'people' && q.about;
     show('stage asking revealed', heading(q),
       h('div', { class: 'middle' }, who && avatar(who.avatar, 'huge'), picture(q), (who || q.note) && h('p', { class: 'note', dir: 'auto' }, who ? (q.format === 'who' ? `It was ${who.name}!` : `${who.name} said “${q.options.find((o) => o.correct).text}”`) : q.note)),
@@ -775,7 +795,7 @@ function results() {
 
 const picture = (q) => (q.picture ? h('img', { class: 'picture', src: q.picture, alt: 'Picture for this question' }) : null);
 
-const whichQuestion = (q) => `${q.type === 'truefalse' ? 'True or false? ' : ''}Question ${state.number} of ${state.total}${q.type === 'poll' ? `. No wrong answer${q.points ? `, ${fmt(q.points)} points for answering in time` : ''}` : ''}`;
+const whichQuestion = (q) => `${q.type === 'truefalse' ? 'True or false? ' : q.type === 'write' ? 'Write your answer. ' : ''}Question ${state.number} of ${state.total}${q.type === 'poll' ? `. No wrong answer${q.points ? `, ${fmt(q.points)} points for answering in time` : ''}` : ''}`;
 
 const heading = (q) =>
   h('header', {}, h('p', { dir: 'auto' }, q.format === 'who' ? `Who said this? ${q.prompt}` : q.format === 'what' ? `What did ${q.about.name} say?` : whichQuestion(q)), h('h1', { dir: 'auto' }, q.text));
@@ -787,6 +807,20 @@ function options(q) {
     h('div', { class: `a${i}${reveal && o.correct === false ? ' dim' : ''}` },
       reveal && q.type === 'poll' && h('i', { style: `width:${(100 * o.count) / most}%` }),
       o.avatar ? avatar(o.avatar) : shape(i), h('span', { dir: 'auto' }, o.text), reveal && h('b', {}, o.count))));
+}
+
+/** The typed answers to tap. Some arrive just after the time is up, so the list is redrawn in place. */
+function drawJudging() {
+  const { written } = state.question;
+  const list = document.getElementById('written');
+  const at = [...list.querySelectorAll('button')].indexOf(document.activeElement);
+  list.replaceChildren(...written.map((w) => h('li', {}, h('button', {
+    type: 'button', class: w.correct ? 'yes' : '', 'aria-pressed': String(w.correct),
+    onclick: () => net.send({ type: 'judge', step: state.step, text: w.text, right: !w.correct }),
+  }, h('i', { 'aria-hidden': 'true' }, w.correct ? '✓' : ''), h('span', { dir: 'auto' }, w.text), w.count > 1 && h('b', {}, `×${w.count}`)))));
+  list.querySelectorAll('button')[at]?.focus();
+  document.getElementById('judge-help').textContent = written.length ? 'Tap every answer that is right.' : 'Waiting for answers…';
+  document.getElementById('next').textContent = written.some((w) => w.correct) ? 'Give the points' : 'Nobody was right';
 }
 
 let startsAt = 0; // when the time to get ready runs out, on this tab's own clock
@@ -878,6 +912,7 @@ function draw() {
     movesAt = performance.now() + state.moves;
     showMoves();
   }
+  if (state.phase === 'judge') drawJudging();
   if (state.phase === 'question') document.getElementById('tally').textContent = `${state.answered}/${state.guessers}`;
 }
 

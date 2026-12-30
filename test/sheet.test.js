@@ -97,3 +97,10 @@ test('questions with no wrong answer keep their points in a sheet', async () => 
     return true;
   });
 });
+
+test('writing questions survive a sheet, with or without right answers', async () => {
+  const quiz = cleanQuiz({ title: 'W', questions: [{ type: 'write', text: 'Capital?', hint: 'An island', options: [{ text: 'Malé' }, { text: 'Male City' }] }, { type: 'write', text: 'Any name?' }] });
+  assert.deepEqual(quiz.questions.map((q) => q.options.length), [2, 0]);
+  assert.deepEqual(cleanQuiz(await readSheet(writeSheet(quiz))), quiz);
+  await assert.rejects(readSheet(csv('Capital?,Malé,,,,A,,Writing,')), /Row 2 is a writing question.*Clear its Correct/);
+});

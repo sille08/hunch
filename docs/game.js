@@ -1,6 +1,6 @@
 import { cleanAvatar, cleanPhoto } from './avatar.js';
 import { PROMPTS } from './prompts.js';
-import { PEOPLE_ROUNDS } from './quiz.js';
+import { PEOPLE_ROUNDS, WRITTEN_MAX, sameWritten } from './quiz.js';
 
 export const randomInt = (max) => Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * max);
 const randomUUID = () => crypto.randomUUID();
@@ -151,6 +151,7 @@ export class Game {
     this.questions = [];
     this.index = -1;
     this.answers = new Map();
+    this.marks = new Map(); // typed answer -> whether the host says it is right
     this.clearHints();
   }
 
@@ -160,21 +161,23 @@ export class Game {
     const { id, timing, startsAt, movesAt, pool, started, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed } = this;
     // Once the game starts `questions` holds everything, and pictures are too large to save twice.
     const quiz = phase === 'lobby' ? this.quiz : { ...this.quiz, questions: [] };
-    return { id, timing, startsAt, movesAt, pool, started, quiz, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed, hinted: [...this.hinted], players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], gains: [...(this.gains ?? [])] };
+    return { id, timing, startsAt, movesAt, pool, started, quiz, phase, questions, index, deadline, opened, awards, teams, hintsOpen, removed, hinted: [...this.hinted], players: [...this.players.values()], photos: [...this.photos], answers: [...this.answers], marks: [...this.marks], gains: [...(this.gains ?? [])] };
   }
 
-  static restore({ players, photos, answers, gains, hinted = [], ...rest }, options) {
+  static restore({ players, photos, answers, gains, marks = [], hinted = [], ...rest }, options) {
     const g = Object.assign(new Game(rest.quiz, options), rest);
     g.players = new Map(players.map((p) => [p.id, { ...p, connected: false }]));
     g.photos = new Map(photos);
     g.answers = new Map(answers);
     g.gains = new Map(gains);
+    g.marks = new Map(marks);
     g.hinted = new Set(hinted);
     const left = Math.max(0, g.deadline - g.now());
     if (g.phase === 'lobby' && g.startsAt) g.startAt(g.startsAt);
     if (g.phase === 'intro') g.timer = setTimeout(() => g.openQuestion(), left);
     if (g.phase === 'question') g.timer = setTimeout(() => g.closeQuestion(), left);
     if (g.phase === 'question') g.waitForHints();
+    if (g.phase === 'judge') g.timer = setTimeout(() => g.skipJudging(), left);
     if (g.movesAt) g.waitToMove(); // From the start again, so phones have time to reconnect.
     return g;
   }
@@ -266,6 +269,7 @@ export class Game {
     if (step !== this.step) return;
     if (this.phase === 'lobby') this.start();
     else if (this.phase === 'question') this.closeQuestion();
+    else if (this.phase === 'judge') this.reveal();
     else if (this.phase === 'reveal') hasScores(this.question) ? this.showBoard() : this.nextQuestion();
     else if (this.phase === 'board') this.nextQuestion();
   }
@@ -344,6 +348,7 @@ export class Game {
     while (this.question?.subject && !this.players.has(this.question.subject));
     this.answers = new Map();
     this.gains = new Map();
+    this.marks = new Map();
     this.clearHints();
     if (!this.question) {
       this.phase = 'end';
@@ -425,11 +430,16 @@ export class Game {
   }
 
   answer(player, choice, step) {
-    if (this.phase !== 'question' || step !== this.step) return;
+    // A phone sends what was typed so far when a writing question closes, so that comes in a moment late.
+    const late = this.phase === 'judge' && step === `question:${this.index}` && this.now() <= this.deadline;
+    if (!late && (this.phase !== 'question' || step !== this.step)) return;
     if (player.id === this.question.subject || this.answers.has(player.id)) return;
-    if (!Number.isInteger(choice) || !this.question.options[choice]) return;
+    if (this.question.type === 'write') {
+      choice = typeof choice === 'string' ? tidy(choice, WRITTEN_MAX) : '';
+      if (!choice) return;
+    } else if (!Number.isInteger(choice) || !this.question.options[choice]) return;
     if (this.hinted.has(player.id) && this.removed.includes(choice)) return;
-    this.answers.set(player.id, { choice, ms: this.now() - this.opened });
+    this.answers.set(player.id, { choice, ms: Math.min(this.now() - this.opened, this.question.seconds * 1000) });
     player.stats.answered++;
     this.changed();
     this.closeIfAllIn();
@@ -448,6 +458,52 @@ export class Game {
     if (this.phase !== 'question') return;
     clearTimeout(this.timer);
     clearTimeout(this.hintTimer);
+    if (this.question.type !== 'write') return this.reveal();
+    // The host decides what is right, so this waits for them, in an automatic game too.
+    this.phase = 'judge';
+    this.deadline = this.now() + LAST_CALL_MS;
+    this.timer = setTimeout(() => this.skipJudging(), LAST_CALL_MS);
+    this.changed();
+  }
+
+  /** With no answers there is nothing to decide. */
+  skipJudging() {
+    if (this.phase === 'judge' && !this.answers.size) this.reveal();
+  }
+
+  /** The host says whether a typed answer is right. It counts for everyone who wrote the same. */
+  judge(step, text, right) {
+    if (this.phase !== 'judge' || step !== this.step || typeof text !== 'string') return;
+    this.marks.set(sameWritten(text), !!right);
+    this.changed();
+  }
+
+  /** Whether a typed answer counts as right: what the host said, or else whether the quiz lists it. */
+  isRight(text) {
+    const typed = sameWritten(text);
+    return this.marks.get(typed) ?? this.question.options.some((o) => sameWritten(o.text) === typed);
+  }
+
+  /** The typed answers in the order they came, each different one once. */
+  written() {
+    const groups = new Map();
+    for (const { choice } of this.answers.values()) {
+      const typed = sameWritten(choice);
+      const group = groups.get(typed) ?? { text: choice, correct: this.isRight(choice), count: 0 };
+      group.count++;
+      groups.set(typed, group);
+    }
+    return [...groups.values()];
+  }
+
+  /** The right answers to a writing question in words. Only a few, because every phone gets them. */
+  rightWords() {
+    const all = [...this.question.options, ...this.written()].map((o) => o.text).filter((t) => this.isRight(t));
+    return all.filter((t, i) => all.findIndex((o) => sameWritten(o) === sameWritten(t)) === i).slice(0, 3);
+  }
+
+  reveal() {
+    clearTimeout(this.timer);
     this.phase = 'reveal';
     if (hasScores(this.question)) this.scoreQuestion();
     this.waitToMove();
@@ -464,7 +520,7 @@ export class Game {
         this.addPoints(p, a ? q.points : 0);
         continue;
       }
-      if (!a || !q.options[a.choice].correct) {
+      if (!a || !(q.type === 'write' ? this.isRight(a.choice) : q.options[a.choice].correct)) {
         if (a) wrong++;
         p.lost = p.streak;
         p.misses = (p.misses ?? 0) + 1;
@@ -611,7 +667,7 @@ export class Game {
 
   publicQuestion() {
     const q = this.question;
-    if (!q || !['intro', 'question', 'reveal'].includes(this.phase)) return null;
+    if (!q || !['intro', 'question', 'judge', 'reveal'].includes(this.phase)) return null;
     const shown = this.phase === 'reveal';
     return {
       type: q.type,
@@ -622,8 +678,9 @@ export class Game {
       seconds: q.seconds,
       points: q.points,
       note: shown ? q.note : undefined,
+      right: shown && q.type === 'write' ? this.rightWords() : undefined,
       options:
-        this.phase === 'intro'
+        this.phase === 'intro' || q.type === 'write' // Its options are the answers.
           ? []
           : q.options.map((o, i) => ({
               text: o.text,
@@ -642,7 +699,8 @@ export class Game {
       const most = Math.max(...votes);
       return { text: most ? `Most chosen: ${options.filter((_, i) => votes[i] === most).map((o) => o.text).join(' and ')}` : 'Nobody answered' };
     }
-    const right = options.filter((o) => o.correct).map((o) => o.text);
+    const right = type === 'write' ? this.rightWords() : options.filter((o) => o.correct).map((o) => o.text);
+    if (!right.length) return { text: 'Nobody had it right', note };
     if (type !== 'people') return { text: `Answer: ${right.join(' or ')}`, note };
     return { text: format === 'who' ? `It was ${about.name}!` : `${about.name} said “${right[0]}”` };
   }
@@ -672,6 +730,10 @@ export class Game {
     const base = this.base();
     // Only the big screen gets the picture: it is too large to send to a phone in one message.
     if (base.question && this.question.picture) base.question.picture = this.question.picture;
+    if (this.question?.type === 'write' && ['judge', 'reveal'].includes(this.phase)) {
+      base.question.written = this.written();
+      base.question.expected = this.question.options.map((o) => o.text);
+    }
     return {
       ...base,
       players: players.map(card),

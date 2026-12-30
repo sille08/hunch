@@ -3,7 +3,10 @@
 import { cleanPhoto } from './avatar.js';
 
 /** A poll has no wrong answer. Its `points`, if it has any, go to everyone who answers in time. */
-export const TYPES = ['quiz', 'truefalse', 'poll'];
+export const TYPES = ['quiz', 'truefalse', 'poll', 'write'];
+export const WRITTEN_MAX = 60; // Everyone types their own answer to a `write` question. Its `options` are only the answers that start out marked right.
+/** What makes two typed answers the same: capitals, spaces, apostrophes, accents and end punctuation do not matter. The rest does, so 1.5 is not 15. */
+export const sameWritten = (v) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/['’‘`]/g, '').replace(/\s+/g, ' ').replace(/^[\s"“”]+|[\s"“”.,!?;:]+$/g, '') || v;
 export const POINTS_MAX = 1000; // As much as a fast right answer, so no question outweighs the rest.
 /** The answers of every true or false question, in the order they are shown. */
 export const TRUE_FALSE = ['True', 'False'];
@@ -32,11 +35,11 @@ export function cleanQuiz(raw) {
     if (!ask) throw new Error(`${label} has no text.`);
     const given = (Array.isArray(q.options) ? q.options : [])
       .slice(0, 4)
-      .map((o) => ({ text: text(o?.text, 80), correct: type !== 'poll' && !!o?.correct }))
+      .map((o) => ({ text: text(o?.text, 80), correct: type === 'write' || (type !== 'poll' && !!o?.correct) }))
       .filter((o) => o.text);
     const options = type === 'truefalse' ? TRUE_FALSE.map((t) => ({ text: t, correct: given.some((o) => o.correct && o.text === t) })) : given;
-    if (options.length < 2) throw new Error(`${label} needs at least two answers.`);
-    if (type !== 'poll' && !options.some((o) => o.correct)) throw new Error(`${label} needs a correct answer marked.`);
+    if (type !== 'write' && options.length < 2) throw new Error(`${label} needs at least two answers.`);
+    if (!['poll', 'write'].includes(type) && !options.some((o) => o.correct)) throw new Error(`${label} needs a correct answer marked.`);
     if (type === 'truefalse' && options.every((o) => o.correct)) throw new Error(`${label} cannot be both true and false.`);
     const picture = cleanPhoto(q.picture, PICTURE_MAX);
     if (q.picture && !picture) throw new Error(`${label} has a picture that cannot be used. Add it again with Edit.`);

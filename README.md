@@ -18,6 +18,8 @@ Any question can have a picture, for rounds such as "guess the person". It shows
 
 A question can also be **True or false**: write a statement and mark which one is right. In a sheet, type True or false under Kind, leave the answers empty, and type True or False under Correct.
 
+In a **writing question** players type their own answer, up to 60 characters. When time is up, or you stop it, the big screen lists every different answer without names. Tap the right ones, then press **Give the points**. The game waits for you here, even when it moves on automatically. If you fill in right answers in the editor, matching ones start out marked. Capitals, accents and end punctuation do not matter. In a sheet, type Writing question under Kind, put any right answers under Answer A to Answer D, and leave Correct empty.
+
 For opinions and fun, add **one with no wrong answer** and choose its points, from 0 to 1,000. Everyone who answers in time gets them, whichever answer they pick. With 0 it is only a vote. In a sheet, type No wrong answer under Kind and the number under Points. Poll also works as the Kind.
 
 Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**. To have the same quizzes on every computer you use, see below.
@@ -71,7 +73,8 @@ In a team game the host names two to six teams, such as shifts or departments, a
 ## Scoring
 
 - A right answer earns 500 points, plus up to 500 for speed and up to 300 for a streak.
-- Halfway through a question, or when the host chose, players can ask for a hint on their phone. A right answer then earns half the points. The hint is the one you wrote for that question, or if there is none, wrong answers are taken away until two answers are left. Questions with no wrong answer, and true-or-false questions without a written hint have no hint.
+- Halfway through a question, or when the host chose, players can ask for a hint on their phone. A right answer then earns half the points. The hint is the one you wrote for that question, or if there is none, wrong answers are taken away until two answers are left. Questions with no wrong answer have no hint, and neither do true-or-false and writing questions without a written hint.
+- A right answer to a writing question scores the same way, once the host has marked it.
 - When a question is about you, you cannot answer it. You earn up to 1,000 points for the share of people who guess wrong.
 - A question with no wrong answer gives the points you set to everyone who answers in time. Speed does not matter, and streaks carry on over it.
 - In a team game, each question earns a team the average of its connected players' points, so a bigger team has no advantage.

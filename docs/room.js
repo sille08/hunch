@@ -221,6 +221,7 @@ export function openRoom({ quiz, teams, askAbout, timing, saved, onMessage, onSt
     next: (m) => game.next(m.step),
     hint: (m) => game.giveHint(m.step),
     pause: (m) => game.pause(m.step),
+    judge: (m) => game.judge(m.step, m.text, m.right),
     clock: (m) => game.startClock(m.step),
     minute: (m) => game.addMinute(m.step),
     kick(m) {

@@ -3,6 +3,7 @@ import { cheer } from './cheers.js';
 import { playerLink } from './link.js';
 import { PEOPLE_PARTS, choicesFor, coversEars, isOutfit, isWoman } from './people.js';
 import { shrinkPhoto } from './photo.js';
+import { WRITTEN_MAX } from './quiz.js';
 import { addPhoto, avatar, fmt, h, logo, minutes, ordinal, realName, shape } from './shared.js';
 import { applyTheme, closeThemes, followHost, themeButton } from './theme.js';
 
@@ -320,10 +321,22 @@ function drawHint() {
   }
 }
 
+/** Everyone writes their own answer. What is typed when the time runs out is sent too. */
+function writeBox() {
+  const { step } = state;
+  const input = h('textarea', { id: 'written', rows: 2, maxlength: WRITTEN_MAX, autocomplete: 'off', enterkeyhint: 'send', dir: 'auto', 'aria-label': 'Your answer', placeholder: 'Type your answer', 'data-step': step,
+    onkeydown: (e) => e.key === 'Enter' && !e.isComposing && (e.preventDefault(), input.form.requestSubmit()) });
+  return h('form', { class: 'write', onsubmit: (e) => (e.preventDefault(), input.value.trim() ? net.send({ type: 'answer', choice: input.value, step }) : input.focus()) },
+    input, h('button', { type: 'submit', class: 'big' }, 'Send my answer'));
+}
+
 function play() {
   const { phase, question: q, me: mine, team } = state;
   const key = `${state.step}:${mine.choice}`;
   if (key === shown) return drawHint();
+  // The question closed while they were still typing, so what they have counts.
+  const box = document.getElementById('written');
+  if (phase === 'judge' && mine.choice === null && box?.value.trim() && box.dataset.step === `question:${state.number - 1}`) net.send({ type: 'answer', choice: box.value, step: box.dataset.step });
   shown = key;
 
   if (phase === 'lobby') return card('', `You’re in, ${mine.name}`, 'Look for yourself on the big screen.', countdown, team && h('p', { class: `team t${team.color}`, dir: 'auto' }, team.name), themeButton('player'));
@@ -331,22 +344,25 @@ function play() {
 
   if (phase === 'question') {
     if (mine.isSubject) return card('secret', 'Poker face!', 'This one is about you. Every wrong guess earns you points, so give nothing away.');
-    if (mine.choice !== null) return card('', 'Locked in', q.type === 'poll' ? 'No wrong answers here. Waiting for the others.' : 'Now act confident.');
+    if (mine.choice !== null) return card('', 'Locked in', q.type === 'write' ? `You wrote “${mine.choice}”.` : q.type === 'poll' ? 'No wrong answers here. Waiting for the others.' : 'Now act confident.');
     closeThemes(); // The clock is running.
     navigator.vibrate?.(40);
     return show('play answering',
       h('p', { class: 'ask', dir: 'auto' }, q.format === 'who' ? `${q.prompt} ${q.text}` : q.format === 'what' ? `${q.about.name}: ${q.text}` : q.text),
-      h('div', { class: 'answers' }, q.options.map((o, i) =>
+      q.type === 'write' ? writeBox() : h('div', { class: 'answers' }, q.options.map((o, i) =>
         h('button', { type: 'button', class: `a${i}`, onclick: () => net.send({ type: 'answer', choice: i, step: state.step }) },
           o.avatar ? avatar(o.avatar) : shape(i), h('span', { dir: 'auto' }, o.text)))),
       mine.hint && h('div', { id: 'hint' })), drawHint();
   }
+
+  if (phase === 'judge') return card('', 'The host is deciding', mine.choice === null ? 'You did not send an answer this time.' : `You wrote “${mine.choice}”.`);
 
   if (phase === 'reveal') {
     if (q.points) return mine.gain ? card('right', `+${fmt(mine.gain)}`, 'Points for everyone who answered in time.') : card('wrong', 'Too slow', 'Any answer in time earned points.');
     if (q.type === 'poll') return card('', mine.choice === null ? 'No vote this time' : 'Thanks for voting', 'See how the room feels on the big screen.');
     if (mine.isSubject) return card(mine.gain ? 'right' : 'wrong', mine.gain ? `+${fmt(mine.gain)}` : 'They know you too well', mine.gain ? 'You fooled them.' : 'No points for your poker face this time.');
     if (mine.gain) return card('right', `+${fmt(mine.gain)}`, mine.hinted ? 'Half points, because you took the hint.' : mine.streak > 1 ? `${mine.streak} in a row` : '');
+    if (q.right) return card('wrong', mine.choice === null ? 'Too slow' : 'Not this time', q.right.length ? `The answer: ${q.right.join(' or ')}.` : 'Nobody had it right.');
     return card('wrong', mine.choice === null ? 'Too slow' : 'Not this time', `It was ${q.options.filter((o) => o.correct).map((o) => o.text).join(' or ')}.`);
   }
   if (phase === 'board' && team) return card('', `${team.name}: ${ordinal(team.rank)}`, `Your team has ${fmt(team.score)} points. You have ${fmt(mine.score)}.`);
