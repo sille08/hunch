@@ -1,0 +1,193 @@
+// What a player's character says on their phone when the points and the scores come. `Game.mood()` picks the list.
+// The joke is on the answer or the points, never on the person. In a team game the score lines are about the team,
+// so everything from `leader` down has to make sense for one player and for a team.
+const CHEERS = {
+  // ---- after the answer ----
+  right: [
+    'Smooth. Like you never doubted it.',
+    'Five-star answer!',
+    'Look at you, knowing things.',
+    'Your brain just got an upgrade.',
+    'Confidence: justified.',
+    'Correct! Act like it was easy.',
+    'That one goes on the wall of fame.',
+    'Somebody has been paying attention.',
+    'Right! Take a small bow.',
+    'Knowledge or luck? We will never tell.',
+    'Chef’s kiss.',
+    'Keep this up and they will ask for your autograph.',
+  ],
+  fast: [
+    'Did you even read the question?',
+    'Faster than free Wi-Fi!',
+    'Blink and they missed you.',
+    'Your thumb deserves a medal.',
+    'Quicker than staff to a free buffet!',
+    'Speedboat mode: on.',
+    'The question had not even sat down yet.',
+    'Slow down, you are scaring the others.',
+  ],
+  close: [
+    'Last-second hero!',
+    'You like to live dangerously.',
+    'The clock was sweating.',
+    'Caught the last boat. Just.',
+    'Fashionably late, but correct.',
+    'Our hearts stopped. Yours did not?',
+  ],
+  streak: [
+    'You are on fire! Somebody call the engineers.',
+    'Unstoppable!',
+    'Leave some points for the others.',
+    'Is this a quiz or your biography?',
+    'The others are checking your phone for cheats.',
+    'Can anybody stop you? It seems not.',
+    'This is getting embarrassing for everyone else.',
+    'Do not look down now.',
+  ],
+  hinted: [
+    'With a little help from a friend.',
+    'Asking for directions still gets you there.',
+    'Half the points, all of the glory.',
+    'The hint did the work. You took the photo.',
+    'Smart people ask for help.',
+    'We will not tell anyone about the hint.',
+  ],
+  wrong: [
+    'So confident. So wrong.',
+    'That answer has checked out.',
+    'Bold choice. Wrong, but bold.',
+    'Nice try. The answer was next door.',
+    'Your thumb slipped, right? Right?',
+    'We felt that one from here.',
+    'Oops. Blame the Wi-Fi.',
+    'Well, somebody had to pick it.',
+    'Shake it off. The next one is yours.',
+    'Wrong answer, great attitude.',
+    'Even legends miss sometimes.',
+    'We are not angry. Just disappointed.',
+  ],
+  lost: [
+    'And you were doing so well.',
+    'The streak has left the building.',
+    'A moment of silence for your streak.',
+    'It was beautiful while it lasted.',
+    'Great streaks end. Better ones start.',
+    'Gravity remembered you.',
+  ],
+  cold: [
+    'Your comeback story starts now.',
+    'The answers are hiding from you. Find them!',
+    'Plot twist coming. We believe in you.',
+    'Deep breath. You have got this.',
+    'Every hero has a slow first half.',
+    'Try the other button you were thinking of.',
+    'Luck owes you one by now.',
+  ],
+  slow: [
+    'Were you waiting for room service?',
+    'The question has left without you.',
+    'Hello? Anybody at the desk?',
+    'Any button. Any button at all.',
+    'Your answer is still in the lift.',
+    'Wake-up call for you!',
+    'Thinking is good. Tapping is better.',
+    'Next time, be quicker than the clock.',
+  ],
+  voted: [
+    'Excellent opinion. We totally agree.',
+    'You cannot be wrong. Enjoy it while it lasts.',
+    'Your voice was heard!',
+    'Strong opinion. Stronger thumb.',
+    'Easiest one of the day.',
+    'Finally, one you could not get wrong.',
+  ],
+  fooled: [
+    'Give this one an Oscar!',
+    'That poker face pays well.',
+    'Nobody suspected a thing.',
+    'A mystery, even to your friends.',
+    'Secret agent material.',
+  ],
+  known: [
+    'You are an open book.',
+    'Your face gave it away.',
+    'No secrets left, sorry.',
+    'Famous already!',
+    'Work on that poker face.',
+  ],
+  // ---- with the scores ----
+  leader: [
+    'Still number one. Getting comfortable?',
+    'The view from the top is lovely.',
+    'Everybody is chasing you. Run!',
+    'The crown stays right here.',
+    'First place suits you.',
+    'Do not get used to it. Or do.',
+  ],
+  lead: [
+    'New number one! Wave to the crowd.',
+    'Straight to the penthouse!',
+    'Hello, first place. We have been expecting you.',
+    'The throne is yours. Guard it!',
+    'Top of the list. Take a screenshot, quick.',
+  ],
+  up: [
+    'Going up! Next floor: glory.',
+    'Climbing nicely. Do not stop now.',
+    'Someone just got overtaken. Not you!',
+    'Look who is coming!',
+    'The ones above are getting nervous.',
+    'Upgraded, at no extra charge.',
+  ],
+  down: [
+    'Going down. Mind the step.',
+    'Who moved your place on the list?',
+    'Overtaken! Are you going to accept that?',
+    'A small step back before a big jump.',
+    'That did not go to plan.',
+    'It is only a dip. The sea has them too.',
+  ],
+  podium: [
+    'So close to the top you can smell it.',
+    'The winners’ table is keeping a seat for you.',
+    'One good answer changes everything.',
+    'First place is looking worried.',
+    'Do not blink now.',
+  ],
+  steady: [
+    'Steady as a sandbank. Now move!',
+    'Holding on. Time for something bold.',
+    'Not up, not down. Very relaxed.',
+    'The quiet ones are dangerous.',
+    'Plenty of points left. Go and get them.',
+    'Saving the best for later, clearly.',
+  ],
+  last: [
+    'Last place, first in our hearts.',
+    'Nowhere to go but up!',
+    'Somebody has to hold up the scoreboard.',
+    'Best view of everybody else.',
+    'Every great comeback starts right here.',
+    'Relax, it is only the bottom.',
+  ],
+  zero: [
+    'Zero points. Very tidy.',
+    'A perfectly clean score. Let us change that.',
+    'Every legend starts at zero.',
+    'The points are still on their way.',
+    'Nothing yet. Nobody panic.',
+  ],
+};
+export default CHEERS;
+
+/**
+ * The words for one player. They follow from the player and the question alone, so a reload shows the same ones,
+ * two players side by side often get different ones, and nobody sees a line twice until its list runs out.
+ */
+export function cheer(mood, id, number) {
+  const lines = CHEERS[mood];
+  if (!lines) return '';
+  const start = [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
+  return lines[(start + number) % lines.length];
+}

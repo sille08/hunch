@@ -1,4 +1,5 @@
 import { FRAME_PARTS, cleanPhoto, randomAvatar, savedAvatar } from './avatar.js';
+import { cheer } from './cheers.js';
 import { playerLink } from './link.js';
 import { PEOPLE_PARTS, choicesFor, coversEars, isOutfit, isWoman } from './people.js';
 import { shrinkPhoto } from './photo.js';
@@ -298,9 +299,11 @@ const join = () => net.send({ type: 'join', name: me.name, realName: me.realName
 
 // ---- during the game ----
 
-const card = (cls, title, detail, ...rest) =>
+const card = (cls, title, detail, ...rest) => {
+  const says = cheer(state.me.mood, state.me.id, state.number);
   show(`play ${cls}`,
-    h('div', { class: 'card-main' }, avatar(state.me.avatar, '', 'full'), h('h1', { dir: 'auto' }, title), detail && h('p', { dir: 'auto' }, detail), ...rest));
+    h('div', { class: 'card-main' }, says && h('p', { class: 'cheer' }, says), avatar(state.me.avatar, '', 'full'), h('h1', { dir: 'auto' }, title), detail && h('p', { dir: 'auto' }, detail), ...rest));
+};
 
 /** The hint opens while the answers are on screen, so it is filled in without redrawing them under a thumb. */
 function drawHint() {
@@ -341,9 +344,9 @@ function play() {
 
   if (phase === 'reveal') {
     if (q.points) return mine.gain ? card('right', `+${fmt(mine.gain)}`, 'Points for everyone who answered in time.') : card('wrong', 'Too slow', 'Any answer in time earned points.');
-    if (q.type === 'poll') return card('', 'Thanks for voting', 'See how the room feels on the big screen.');
+    if (q.type === 'poll') return card('', mine.choice === null ? 'No vote this time' : 'Thanks for voting', 'See how the room feels on the big screen.');
     if (mine.isSubject) return card(mine.gain ? 'right' : 'wrong', mine.gain ? `+${fmt(mine.gain)}` : 'They know you too well', mine.gain ? 'You fooled them.' : 'No points for your poker face this time.');
-    if (mine.gain) return card('right', `+${fmt(mine.gain)}`, mine.hinted ? 'Half points, because you took the hint.' : mine.streak > 1 ? `${mine.streak} in a row` : 'Good guess!');
+    if (mine.gain) return card('right', `+${fmt(mine.gain)}`, mine.hinted ? 'Half points, because you took the hint.' : mine.streak > 1 ? `${mine.streak} in a row` : '');
     return card('wrong', mine.choice === null ? 'Too slow' : 'Not this time', `It was ${q.options.filter((o) => o.correct).map((o) => o.text).join(' or ')}.`);
   }
   if (phase === 'board' && team) return card('', `${team.name}: ${ordinal(team.rank)}`, `Your team has ${fmt(team.score)} points. You have ${fmt(mine.score)}.`);
