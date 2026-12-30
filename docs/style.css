@@ -117,6 +117,9 @@ img.logo { display: block; width: auto; }
 .card-main .avatar { width: min(52vw, 210px); }
 .card-main p { font-size: 19px; max-width: 24em; }
 .card-main .avatar.full { width: min(40vw, 18vh, 170px); }
+/* The character says it, so the bubble points down at them. It pops up a moment after the points. */
+.card-main .cheer { position: relative; margin-bottom: 10px; padding: 12px 20px; border-radius: 20px; background: var(--white); color: var(--ink); font: 400 23px/1.2 var(--title); max-width: 15em; text-wrap: balance; animation: arrive .45s .25s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+.cheer::after { content: ''; position: absolute; left: 50%; top: calc(100% - 1px); translate: -50%; border: solid transparent; border-width: 14px 11px 0; border-top-color: var(--white); }
 .finished .avatar.full { width: min(30vw, 120px); }
 .finished .card-main { align-content: start; }
 .finished .avatar { width: min(36vw, 140px); }
