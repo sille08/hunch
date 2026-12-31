@@ -44,6 +44,15 @@ export function avatar(a, cls = '', view = 'bust') {
   return span;
 }
 
+/** The places of a scrambled word, one group for each word so that lines break between words. `place(n)` draws the nth empty one. */
+export function wordRow(pattern, place, ...rest) {
+  const words = [[]];
+  let n = 0;
+  for (const c of pattern) c === ' ' ? words.push([]) : words.at(-1).push(c === null ? place(n++) : h('span', { class: /[\p{L}\p{N}]/u.test(c) ? 'tile set' : 'tile sign' }, c));
+  words.at(-1).push(...rest);
+  return h('div', { class: 'word-row', dir: 'auto', style: `--longest:${Math.max(...words.map((w) => w.length))};--total:${pattern.length + rest.length}` }, words.map((w) => h('div', { class: 'word' }, w)));
+}
+
 const SHAPES = [
   '<circle cx="12" cy="12" r="9"/>',
   '<path d="M12 3 22 21H2Z"/>',

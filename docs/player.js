@@ -4,7 +4,7 @@ import { playerLink } from './link.js';
 import { PEOPLE_PARTS, choicesFor, coversEars, isOutfit, isWoman } from './people.js';
 import { shrinkPhoto } from './photo.js';
 import { WRITTEN_MAX } from './quiz.js';
-import { addPhoto, avatar, fmt, h, logo, minutes, ordinal, realName, shape } from './shared.js';
+import { addPhoto, avatar, fmt, h, logo, minutes, ordinal, realName, shape, wordRow } from './shared.js';
 import { applyTheme, closeThemes, followHost, themeButton } from './theme.js';
 
 const app = document.getElementById('app');
@@ -330,6 +330,31 @@ function writeBox() {
     input, h('button', { type: 'submit', class: 'big' }, 'Send my answer'));
 }
 
+/** Tapping a letter puts it in the first empty place, and tapping a place takes it out again. */
+function letterBox() {
+  const { step, question: { mixed } } = state;
+  const placed = mixed.pattern.filter((c) => c === null).map(() => null); // which tile is in each empty place
+  const box = h('form', { class: 'letters', onsubmit: (e) => (e.preventDefault(), send()) });
+  const send = () => !placed.includes(null) && net.send({ type: 'answer', choice: placed, step });
+  const change = (at, tile) => {
+    placed[at] = tile;
+    draw();
+  };
+  const draw = () => box.replaceChildren(
+    wordRow(mixed.pattern, (n) => h('button', {
+      type: 'button', class: `tile ${placed[n] === null ? 'gap' : ''}`, disabled: placed[n] === null, 'aria-label': placed[n] === null ? `Empty place ${n + 1}` : `Take out ${mixed.tiles[placed[n]]}`, onclick: () => change(n, null),
+    }, placed[n] === null ? '' : mixed.tiles[placed[n]])),
+    h('div', { class: 'pool', role: 'group', 'aria-label': 'Letters' }, mixed.tiles.map((c, i) => h('button', { type: 'button', class: 'tile', disabled: placed.includes(i) || !placed.includes(null), onclick: () => change(placed.indexOf(null), i) }, c))),
+    mixed.tiles.length > placed.length ? h('p', {}, `${mixed.tiles.length - placed.length} letters do not belong.`) : '',
+    h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'quiet', disabled: placed.every((t) => t === null), onclick: () => (placed.fill(null), draw()) }, 'Clear'),
+      h('button', { type: 'submit', class: 'big', disabled: placed.includes(null) }, 'Send my word')));
+  draw();
+  // A finished word counts even if they forget to send it.
+  setTimeout(() => box.isConnected && send(), Math.max(0, state.remaining - 700));
+  return box;
+}
+
 function play() {
   const { phase, question: q, me: mine, team } = state;
   const key = `${state.step}:${mine.choice}`;
@@ -344,12 +369,12 @@ function play() {
 
   if (phase === 'question') {
     if (mine.isSubject) return card('secret', 'Poker face!', 'This one is about you. Every wrong guess earns you points, so give nothing away.');
-    if (mine.choice !== null) return card('', 'Locked in', q.type === 'write' ? `You wrote “${mine.choice}”.` : q.type === 'poll' ? 'No wrong answers here. Waiting for the others.' : 'Now act confident.');
+    if (mine.choice !== null) return card('', 'Locked in', ['write', 'scramble'].includes(q.type) ? `You ${q.type === 'write' ? 'wrote' : 'made'} “${mine.choice}”.` : q.type === 'poll' ? 'No wrong answers here. Waiting for the others.' : 'Now act confident.');
     closeThemes(); // The clock is running.
     navigator.vibrate?.(40);
     return show('play answering',
       h('p', { class: 'ask', dir: 'auto' }, q.format === 'who' ? `${q.prompt} ${q.text}` : q.format === 'what' ? `${q.about.name}: ${q.text}` : q.text),
-      q.type === 'write' ? writeBox() : h('div', { class: 'answers' }, q.options.map((o, i) =>
+      q.type === 'write' ? writeBox() : q.type === 'scramble' ? letterBox() : h('div', { class: 'answers' }, q.options.map((o, i) =>
         h('button', { type: 'button', class: `a${i}`, onclick: () => net.send({ type: 'answer', choice: i, step: state.step }) },
           o.avatar ? avatar(o.avatar) : shape(i), h('span', { dir: 'auto' }, o.text)))),
       mine.hint && h('div', { id: 'hint' })), drawHint();

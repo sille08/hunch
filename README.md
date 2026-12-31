@@ -20,6 +20,10 @@ A question can also be **True or false**: write a statement and mark which one i
 
 In a **writing question** players type their own answer, up to 60 characters. When time is up, or you stop it, the big screen lists every different answer without names. Tap the right ones, then press **Give the points**. The game waits for you here, even when it moves on automatically. If you fill in right answers in the editor, matching ones start out marked. Capitals, accents and end punctuation do not matter. In a sheet, type Writing question under Kind, put any right answers under Answer A to Answer D, and leave Correct empty.
 
+In a **scrambled word** you type a word or a short phrase, up to 24 characters, and the game mixes its letters. Choose **Easy** (the first and last letters stay in place), **Medium** (every letter is mixed) or **Hard** (mixed, plus two letters that do not belong). Players tap the letters into order on their phones, and nobody has to mark the answers. At the end the letters on the big screen fly into their places. A clue is optional, but helps when the same letters can spell another word. In a sheet, type Scrambled word, easy (or medium or hard) under Kind, put the word under Answer A, and leave Correct empty.
+
+**New quiz** first asks what kind you want: **MCQ**, **Theory** (writing questions), **Scrambled words** or **Mix**, which offers every type. Any quiz can still get other types later, with **Other types of questions**.
+
 For opinions and fun, add **one with no wrong answer** and choose its points, from 0 to 1,000. Everyone who answers in time gets them, whichever answer they pick. With 0 it is only a vote. In a sheet, type No wrong answer under Kind and the number under Points. Poll also works as the Kind.
 
 Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**. To have the same quizzes on every computer you use, see below.
@@ -38,7 +42,7 @@ Press **Theme** on the host page or at the bottom of the big screen to change th
 
 Before each game, choose the **Time to answer**: the same for every question, from 10 seconds to 2 minutes, or each question's own time from the quiz. Then choose when the **Hint opens**: halfway, after a set number of seconds, when you press **Open the hint** on the big screen, or never.
 
-**Next question** decides how the game moves on. As soon as everyone has answered or time runs out, the answer shows for three seconds and the scores follow by themselves, with the answer still beside them. From the scores, press a button yourself, or let the game go on automatically after 3 to 30 seconds. A question with no wrong answer and no points has no scores, so this applies to its result. In an automatic game the big button counts down. Press it to go sooner, or **Pause** to keep that screen up while you talk.
+**Next question** decides how the game moves on. As soon as everyone has answered or time runs out, the answer shows for three seconds (five and a half for a scrambled word) and the scores follow by themselves, with the answer still beside them. From the scores, press a button yourself, or let the game go on automatically after 3 to 30 seconds. A question with no wrong answer and no points has no scores, so this applies to its result. In an automatic game the big button counts down. Press it to go sooner, or **Pause** to keep that screen up while you talk.
 
 The last choices are remembered in that browser.
 
@@ -73,7 +77,7 @@ In a team game the host names two to six teams, such as shifts or departments, a
 ## Scoring
 
 - A right answer earns 500 points, plus up to 500 for speed and up to 300 for a streak.
-- Halfway through a question, or when the host chose, players can ask for a hint on their phone. A right answer then earns half the points. The hint is the one you wrote for that question, or if there is none, wrong answers are taken away until two answers are left. Questions with no wrong answer have no hint, and neither do true-or-false and writing questions without a written hint.
+- Halfway through a question, or when the host chose, players can ask for a hint on their phone. A right answer then earns half the points. The hint is the one you wrote for that question, or if there is none, wrong answers are taken away until two answers are left. Questions with no wrong answer have no hint, and neither do true-or-false questions, writing questions and scrambled words without a written hint.
 - A right answer to a writing question scores the same way, once the host has marked it.
 - When a question is about you, you cannot answer it. You earn up to 1,000 points for the share of people who guess wrong.
 - A question with no wrong answer gives the points you set to everyone who answers in time. Speed does not matter, and streaks carry on over it.
@@ -88,6 +92,7 @@ There is no server and no build step. GitHub Pages serves the `docs` folder.
 - `docs/link.js`: the phone's side of that connection
 - `docs/relay.js`: finding a route between the two, with the host's optional relay
 - `docs/host.js`, `docs/player.js`: the screens
+- `docs/scramble.js`: mixing the letters of a word
 - `docs/prompts.js`: the built-in questions about players
 - `docs/email.js`: players' answers as text, and emailing them to the host
 - `docs/photo.js`: crops and shrinks players' photos and question pictures

@@ -1,6 +1,7 @@
 // Quizzes as spreadsheets: reads .xlsx and .csv, writes .xlsx. No browser screens here, so Node can run and test it.
 // An .xlsx file is a zip of XML files. Photos are separate files inside it, pinned to a row.
 
+import { WORD_MAX, canScramble } from './scramble.js';
 import { MAX_PROMPTS, PEOPLE_ROUNDS, POINTS_MAX, TRUE_FALSE, usualSeconds } from './quiz.js';
 
 const COLUMNS = ['Number', 'Kind', 'Question', 'Answer A', 'Answer B', 'Answer C', 'Answer D', 'Correct', 'Seconds', 'Points', 'Hint', 'Fun fact', 'Picture'];
@@ -10,14 +11,16 @@ const LETTERS = 'ABCD';
 const TRUE_FALSE_KIND = /^(true ?(or|\/|&|and)? ?false|t ?\/ ?f)\??$/;
 const POLL_KIND = /^(poll|no (wrong|right) answers?)$/;
 const WRITE_KIND = /^(write|(writing|written)( (question|answer))?)$/;
+const SCRAMBLE_KIND = /^(scrambled?|unscramble)( ?words?)?([ ,:(-]+(easy|medium|hard)\)?)?$/;
 const MAX_QUESTIONS = 60;
 const HELP = [
   'How to use this sheet',
   '',
   'Questions tab: one question in each row. The order in the sheet is the order in the game.',
-  'Kind: type No wrong answer for a question where every answer is fine, True or false for a statement to judge, or Writing question to let players type their own answer. Any other word is only a label for you.',
+  'Kind: type No wrong answer for a question where every answer is fine, True or false for a statement to judge, Writing question to let players type their own answer, or Scrambled word for letters to put in order. Any other word is only a label for you.',
   'True or false: leave Answer A to Answer D empty, and type True or False under Correct.',
   'Writing question: you decide in the game which answers are right. Answer A to Answer D can hold answers that start out marked right, or stay empty. Leave Correct empty.',
+  `Scrambled word: type the word under Answer A, up to ${WORD_MAX} characters, and leave the other answers and Correct empty. The game mixes its letters. Question can hold a clue, or stay empty. For the level, type Scrambled word, easy or Scrambled word, hard under Kind. Without one it is medium.`,
   'Question: up to 160 characters.',
   'Answer A to Answer D: up to 80 characters each. Leave C and D empty if you need only two answers.',
   'Correct: the letter of the right answer. For more than one, type A, C.',
@@ -341,7 +344,8 @@ export async function readSheet(bytes, fileName = '') {
     if (!text && !answers.some(Boolean)) continue;
     used.add(row);
     const kind = key(get('kind'));
-    const type = POLL_KIND.test(kind) ? 'poll' : TRUE_FALSE_KIND.test(kind) ? 'truefalse' : WRITE_KIND.test(kind) ? 'write' : 'quiz';
+    const scrambled = kind.match(SCRAMBLE_KIND);
+    const type = POLL_KIND.test(kind) ? 'poll' : TRUE_FALSE_KIND.test(kind) ? 'truefalse' : WRITE_KIND.test(kind) ? 'write' : /^(un)?scrambl/.test(kind) ? 'scramble' : 'quiz';
     if (type === 'truefalse') {
       const typed = answers.filter(Boolean).map(key).sort().join();
       if (!typed) answers = [...TRUE_FALSE, '', ''];
@@ -351,6 +355,7 @@ export async function readSheet(bytes, fileName = '') {
         continue;
       }
     }
+    if (type === 'scramble' && !scrambled) say(`has “${kind.slice(0, 40)}” under Kind. Type Scrambled word, easy, or medium or hard in place of easy.`);
     const note = get('fun fact');
     const hint = get('hint');
     const seconds = get('seconds');
@@ -358,11 +363,16 @@ export async function readSheet(bytes, fileName = '') {
     const correct = get('correct');
     const photos = tab.pictures.get(row) ?? [];
 
-    if (!text) say('has answers but no question.');
+    if (!text && type !== 'scramble') say('has answers but no question.');
     if (text.length > 160) say(`has a question of ${text.length} characters. The most is 160.`);
     answers.forEach((a, i) => a.length > 80 && say(`has ${a.length} characters in Answer ${LETTERS[i]}. The most is 80.`));
     if (note.length > 200) say(`has a fun fact of ${note.length} characters. The most is 200.`);
-    if (type !== 'write' && answers.filter(Boolean).length < 2) say('needs at least two answers.');
+    if (type === 'scramble') {
+      if (!answers[0] || answers.slice(1).some(Boolean)) say('is a scrambled word, so it needs the word under Answer A and nothing under the other answers.');
+      else if (answers[0].length > WORD_MAX) say(`has a word of ${answers[0].length} characters to scramble. The most is ${WORD_MAX}.`);
+      else if (!canScramble(answers[0])) say('needs a word with at least three letters that are not all the same.');
+      if (correct) say('is a scrambled word, so its word is always the right answer. Clear its Correct.');
+    } else if (type !== 'write' && answers.filter(Boolean).length < 2) say('needs at least two answers.');
     if (seconds && !(Number(seconds) >= 5 && Number(seconds) <= 120)) say('needs a number from 5 to 120 under Seconds.');
     if (hint.length > 120) say(`has a hint of ${hint.length} characters. The most is 120.`);
     if (hint && type === 'poll') say('has no wrong answer, so it cannot have a hint. Clear its Hint.');
@@ -370,13 +380,14 @@ export async function readSheet(bytes, fileName = '') {
     else if (points && !(Number.isInteger(Number(points)) && Number(points) >= 0 && Number(points) <= POINTS_MAX)) say(`needs a whole number from 0 to ${POINTS_MAX} under Points.`);
     if (photos.length > 1) say('has more than one picture. Keep one.');
     if (type === 'write' && correct) say('is a writing question, so every answer in it counts as right. Clear its Correct, or change its Kind.');
-    const right = type === 'poll' ? [] : type === 'write' ? [0, 1, 2, 3] : rightAnswers(correct, answers);
+    const right = type === 'poll' ? [] : ['write', 'scramble'].includes(type) ? [0, 1, 2, 3] : rightAnswers(correct, answers);
     if (type === 'truefalse' && right?.length > 1) say('cannot be both true and false. Type True or False under Correct.');
     if (!right) say(type === 'truefalse' ? 'needs True or False under Correct.' : correct ? `says the correct answer is “${correct.slice(0, 40)}”, which is not one of its answers. Type A, B, C or D.` : 'has no correct answer. Type A, B, C or D under Correct.');
     questions.push({
       type, text, note,
       seconds: Number(seconds) || usualSeconds(type),
       options: answers.map((a, i) => ({ text: a, correct: !!right?.includes(i) })).filter((o) => o.text),
+      ...(type === 'scramble' && { level: scrambled?.[4] ?? 'medium' }),
       ...(hint && { hint }),
       ...(Number(points) && { points: Number(points) }),
       ...(photos[0] && { picture: photos[0] }),
@@ -432,9 +443,9 @@ export function writeSheet({ title, questions, prompts = [], peopleRounds }) {
     const lines = Math.max(...[[q.text, 2], [q.hint, COLUMNS.indexOf('Hint')], [q.note, COLUMNS.indexOf('Fun fact')], ...q.options.map((o, k) => [o.text, 3 + k])].map(([t, c]) => Math.ceil(((t ?? '').length * 1.2) / WIDTHS[c]) || 1));
     if (q.picture) pictures.push({ row: i + 1, data: Uint8Array.from(atob(q.picture.split(',')[1]), (c) => c.charCodeAt(0)) });
     rows.push([[
-      [i + 1, NUMBER], [q.type === 'poll' ? 'No wrong answer' : q.type === 'truefalse' ? 'True or false' : q.type === 'write' ? 'Writing question' : q.kind || 'MCQ question', TEXT], [q.text, TEXT],
+      [i + 1, NUMBER], [q.type === 'poll' ? 'No wrong answer' : q.type === 'truefalse' ? 'True or false' : q.type === 'write' ? 'Writing question' : q.type === 'scramble' ? `Scrambled word, ${q.level}` : q.kind || 'MCQ question', TEXT], [q.text, TEXT],
       ...[0, 1, 2, 3].map((k) => [q.options[k]?.text, TEXT]),
-      [['poll', 'write'].includes(q.type) ? '' : right, TEXT], [q.seconds, NUMBER], [q.points, NUMBER], [q.hint, TEXT], [q.note, TEXT], ['', TEXT],
+      [['poll', 'write', 'scramble'].includes(q.type) ? '' : right, TEXT], [q.seconds, NUMBER], [q.points, NUMBER], [q.hint, TEXT], [q.note, TEXT], ['', TEXT],
     ], Math.max(q.picture ? 96 : 0, 15 * lines)]);
   });
   // Empty rows for new questions, already marked as text.
