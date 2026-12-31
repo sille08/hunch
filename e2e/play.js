@@ -110,6 +110,10 @@ try {
   const again = await readSheet(new Uint8Array(saved)); check(again.questions[0].text === 'Check-out time?' && again.questions[0].picture.size > 100, 'a quiz downloads as a sheet, with its picture');
   writeFileSync('shots/bad.csv', 'Question,Answer A,Answer B,Correct\nOne?,Yes,No,A\nTwo?,Yes,No,\nThree?,Yes,,A'); await upload('shots/bad.csv');
   await until(host, () => /Row 3 has no correct answer/.test(document.body.innerText)); check(true, 'mistakes in a sheet are listed'); await shot(host, 'sheet-mistakes');
+  const drop = (yes) => host.evaluate((y) => { const real = window.confirm; window.confirm = (m) => { window.asked = m; return y; }; [...document.querySelectorAll('.quizzes li')].find((l) => l.querySelector('h2').textContent === 'Front desk').querySelector('[aria-label="Delete Front desk"]').click(); window.confirm = real; return window.asked; }, yes);
+  const titles = () => host.evaluate(() => Object.values(JSON.parse(localStorage.getItem('hunch-quizzes'))).map((q) => q.title));
+  const before = await titles(); check(/Delete “Front desk”/.test(await drop(false)) && (await titles()).length === before.length, 'deleting from the list asks first, and can be cancelled');
+  await drop(true); await until(host, () => /“Front desk” is deleted/.test(document.body.innerText)); check((await titles()).join() === before.filter((t) => t !== 'Front desk').join() && await host.evaluate(() => !document.querySelector('[aria-label="Delete Front desk"]')), 'only that quiz is deleted'); await shot(host, 'quiz-deleted');
   const small = await page('small', 375, 667, true); await small.goto(base + 'host.html'); await until(small, () => document.querySelector('.quizzes li')); await shot(small, 'library-phone');
   const lost = await page('lost', 375, 667, true); await lost.goto(base + '?code=000001');
   await until(lost, () => /No game with that code/.test(document.body.innerText)); check(true, 'wrong code explained');

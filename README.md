@@ -26,7 +26,7 @@ In a **scrambled word** you type a word or a short phrase, up to 24 characters, 
 
 For opinions and fun, add **one with no wrong answer** and choose its points, from 0 to 1,000. Everyone who answers in time gets them, whichever answer they pick. With 0 it is only a vote. In a sheet, type No wrong answer under Kind and the number under Points. Poll also works as the Kind.
 
-Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**. To have the same quizzes on every computer you use, see below.
+Quizzes are saved in the host's browser. To move one to another computer or keep a backup, use **Download sheet** and **Upload sheet**. **Delete** removes a quiz for good, after asking. To have the same quizzes on every computer you use, see below.
 
 ### The same quizzes on every computer
 
