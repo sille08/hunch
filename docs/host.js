@@ -1,10 +1,11 @@
 import { SCRIPT, answersLink, cleanScriptUrl, loadScript, saveScript, sendAnswers, sendTest } from './email.js';
-import { MAX_TEAMS, blurAt, cleanTeams, cleanTiming, hasScores } from './game.js';
+import { MAX_TEAMS, blurAt, cleanTeams, cleanTiming, hasScores, shuffle } from './game.js';
 import { checkRelay, cleanAddress, loadRelay, saveRelay } from './relay.js';
 import { shrinkPicture } from './photo.js';
 import { MAX_PROMPTS, PEOPLE_ROUNDS, POINTS_MAX, TRUE_FALSE, usualSeconds } from './quiz.js';
 import { openRoom, savedRoom } from './room.js';
-import { addPhoto, avatar, fmt, h, logo, minutes, mystery, realName, shape } from './shared.js';
+import { addPhoto, avatar, fmt, h, logo, minutes, mystery, realName, shape, wordRow } from './shared.js';
+import { LEVELS, WORD_MAX, canScramble, scramble } from './scramble.js';
 import { changeSound, hurryMusic, music, sound, soundLabel } from './sound.js';
 import { deleteQuiz, exportQuiz, importQuiz, listQuizzes, loadQuiz, saveQuiz } from './store.js';
 import { DRIVE_SCRIPT, PASSWORD_MIN, changePassword, driveAddress, driveTrouble, editedFrom, joinDrive, lastSync, leaveDrive, mark, sending, sync, syncing } from './sync.js';
@@ -62,7 +63,7 @@ async function library(note = '', good = '', check = true) {
   });
   show('library',
     h('header', {}, h('a', { href: './', class: 'small-logo' }, logo()),
-      h('div', { class: 'row' }, file, themeButton('host'), h('button', { type: 'button', class: 'quiet', onclick: () => googleDrive() }, 'Google Drive'), h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => answersEmail() }, 'Answers email'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Upload sheet'), h('button', { type: 'button', onclick: () => editor() }, 'New quiz'))),
+      h('div', { class: 'row' }, file, themeButton('host'), h('button', { type: 'button', class: 'quiet', onclick: () => googleDrive() }, 'Google Drive'), h('button', { type: 'button', class: 'quiet', onclick: () => mobileData() }, 'Mobile data'), h('button', { type: 'button', class: 'quiet', onclick: () => answersEmail() }, 'Answers email'), h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Upload sheet'), h('button', { type: 'button', onclick: () => newQuiz() }, 'New quiz'))),
     h('h1', {}, 'What are we playing?'), problem, done, driveLine = driveAddress() && h('p', { id: 'drive', role: 'status' }),
     quizzes.length
       ? h('ul', { class: 'quizzes' }, quizzes.map((q) =>
@@ -398,18 +399,56 @@ function answersEmail() {
 
 // ---- editor ----
 
-const KINDS = { quiz: 'MCQ question', write: 'Writing question', truefalse: 'True or false', poll: 'No wrong answer' };
-const ASK = { quiz: 'Ask something', write: 'Ask something players answer in their own words', truefalse: 'Write something that is true or false', poll: 'Ask for an opinion' };
+const KINDS = { quiz: 'MCQ question', write: 'Writing question', scramble: 'Scrambled word', truefalse: 'True or false', poll: 'No wrong answer' };
+const ASK = { quiz: 'Ask something', write: 'Ask something players answer in their own words', scramble: 'Give a clue, such as “Where guests check in” (optional)', truefalse: 'Write something that is true or false', poll: 'Ask for an opinion' };
+
+const ADD = { quiz: 'Add a MCQ question', write: 'Add a writing question', scramble: 'Add a scrambled word', truefalse: 'Add a true or false', poll: 'Add one with no wrong answer' };
+/** What a quiz can be made of. `mix` offers every type of question. */
+const QUIZ_KINDS = [
+  ['quiz', 'MCQ', 'Players pick from up to four answers.'],
+  ['write', 'Theory', 'Players type their own answer, and you decide which are right.'],
+  ['scramble', 'Scrambled words', 'You type a word, the game mixes its letters, and players put them in order.'],
+  ['mix', 'Mix', 'Every type in one quiz, with true or false and no wrong answer too.'],
+];
+
+function newQuiz() {
+  show('library',
+    h('header', {}, h('h1', {}, 'What kind of quiz?'), h('button', { type: 'button', class: 'quiet', onclick: () => library() }, 'Back')),
+    h('div', { class: 'modes kinds-of-quiz' }, QUIZ_KINDS.map(([kind, label, detail]) => h('button', { type: 'button', class: 'mode', 'data-kind': kind, onclick: () => editor(undefined, null, kind) }, h('span', {}, h('strong', {}, label), detail)))),
+    h('p', {}, 'You can still add other types of questions later.'));
+}
 
 const blank = (type) => ({
-  type, text: '', seconds: usualSeconds(type), note: '', ...(type === 'poll' && { points: 500 }),
+  type, text: '', seconds: usualSeconds(type), note: '', ...(type === 'poll' && { points: 500 }), ...(type === 'scramble' && { level: 'medium' }),
   // A true or false question starts with neither picked, so a forgotten one is noticed when saving.
-  options: type === 'truefalse' ? TRUE_FALSE.map((text) => ({ text, correct: false })) : Array.from({ length: 4 }, (_, i) => ({ text: '', correct: type === 'quiz' && i === 0 })),
+  options: type === 'scramble' ? [{ text: '', correct: true }] : type === 'truefalse' ? TRUE_FALSE.map((text) => ({ text, correct: false })) : Array.from({ length: 4 }, (_, i) => ({ text: '', correct: type === 'quiz' && i === 0 })),
 });
 
-function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
+/** Just the type a quiz is made of so far, or `mix`. */
+const kindOf = ({ questions }) => (QUIZ_KINDS.some(([k]) => k === questions[0]?.type) && questions.every((q) => q.type === questions[0].type) ? questions[0].type : 'mix');
+
+/** The word to mix, how hard, and an example of what players will see. */
+function scrambleRow(q, i) {
+  const example = h('div', { class: 'example' });
+  const draw = () => {
+    const word = q.options[0].text.replace(/\s+/g, ' ').trim();
+    if (!canScramble(word)) return example.replaceChildren(h('p', {}, 'Type a word with at least three letters to see it mixed.'));
+    const mixed = scramble(word, q.level, shuffle);
+    example.replaceChildren(mixedRow(mixed), h('button', { type: 'button', class: 'small quiet', onclick: draw }, 'Mix again'), h('p', {}, 'Only an example. Every game mixes the letters again.'));
+  };
+  draw();
+  return h('div', { class: 'word-setup' },
+    h('label', { class: 'field' }, h('span', {}, 'Word'), h('input', { class: 'the-word', value: q.options[0].text, maxlength: WORD_MAX, dir: 'auto', autocomplete: 'off', placeholder: 'Reception', oninput: (e) => ((q.options[0].text = e.target.value), draw()) })),
+    h('div', { class: 'levels', role: 'radiogroup', 'aria-label': `How hard question ${i + 1} is` }, Object.entries(LEVELS).map(([level, label]) => h('label', { class: 'mode' },
+      h('input', { type: 'radio', name: `level-${i}`, value: level, checked: q.level === level, onchange: () => ((q.level = level), draw()) }),
+      h('span', {}, h('strong', {}, label), LEVEL_HELP[level])))),
+    example);
+}
+const LEVEL_HELP = { easy: 'First and last letters stay in place.', medium: 'Every letter is mixed.', hard: 'Mixed, plus two letters that do not belong.' };
+
+function editor(id = `quiz-${Date.now().toString(36)}`, existing = null, kind = existing ? kindOf(existing) : 'mix') {
   const quiz = existing ?? {
-    title: '', peopleRounds: PEOPLE_ROUNDS, questions: [blank('quiz')], prompts: [],
+    title: '', peopleRounds: PEOPLE_ROUNDS, questions: [blank(kind === 'mix' ? 'quiz' : kind)], prompts: [],
   };
   const list = h('div', { class: 'questions' });
   const prompts = h('div', { class: 'prompts' });
@@ -465,13 +504,14 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
     list.replaceChildren(...quiz.questions.map((q, i) => {
       const either = q.type === 'truefalse';
       const write = q.type === 'write';
-      while (!either && q.options.length < 4) q.options.push({ text: '', correct: false });
+      const word = q.type === 'scramble';
+      while (!either && !word && q.options.length < 4) q.options.push({ text: '', correct: false });
       return h('fieldset', {},
         h('legend', {}, `${i + 1}. ${KINDS[q.type]}`),
         h('textarea', { rows: 2, maxlength: 160, dir: 'auto', 'aria-label': `Text of question ${i + 1}`, placeholder: ASK[q.type], oninput: (e) => (q.text = e.target.value) }, q.text),
         pictureRow(q, i),
         write && h('p', {}, 'Players type their own answer. When time is up, you see every answer and tap the right ones. Any you fill in here are marked for you, and you can still change that in the game.'),
-        h('div', { class: 'options' }, q.options.map((o, k) => h('div', { class: `option a${k}` }, shape(k),
+        word ? scrambleRow(q, i) : h('div', { class: 'options' }, q.options.map((o, k) => h('div', { class: `option a${k}` }, shape(k),
           either ? h('strong', {}, o.text) : h('input', { value: o.text, maxlength: 80, dir: 'auto', 'aria-label': `${write ? 'Right answer' : 'Answer'} ${k + 1}`, placeholder: write ? `Right answer ${k + 1} (optional)` : k < 2 ? `Answer ${k + 1}` : `Answer ${k + 1} (optional)`, oninput: (e) => (o.text = e.target.value) }),
           !write && q.type !== 'poll' && h('label', { class: 'tick' }, either
             ? h('input', { type: 'radio', name: `correct-${i}`, checked: o.correct, onchange: () => q.options.forEach((other) => (other.correct = other === o)) })
@@ -479,7 +519,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
         h('div', { class: 'row meta' },
           field('Seconds', h('input', { type: 'number', min: 5, max: 120, value: q.seconds, oninput: (e) => (q.seconds = Number(e.target.value)) })),
           q.type === 'poll' && field(`Points for everyone who answers in time (0 to ${POINTS_MAX}, 0 for none)`, h('input', { type: 'number', min: 0, max: POINTS_MAX, value: q.points ?? 0, oninput: (e) => (q.points = Number(e.target.value)) })),
-          q.type !== 'poll' && field('Hint, for half the points (optional)', h('input', { value: q.hint ?? '', maxlength: 120, dir: 'auto', placeholder: either || write ? 'If empty, there is no hint' : 'If empty, wrong answers are taken away', oninput: (e) => (q.hint = e.target.value) })),
+          q.type !== 'poll' && field('Hint, for half the points (optional)', h('input', { value: q.hint ?? '', maxlength: 120, dir: 'auto', placeholder: either || write || word ? 'If empty, there is no hint' : 'If empty, wrong answers are taken away', oninput: (e) => (q.hint = e.target.value) })),
           q.type !== 'poll' && field('Fun fact shown after (optional)', h('input', { value: q.note ?? '', maxlength: 200, dir: 'auto', oninput: (e) => (q.note = e.target.value) }))),
         h('div', { class: 'row tools' },
           h('button', { type: 'button', class: 'quiet', disabled: i === 0, onclick: () => move(i, -1) }, 'Move up'),
@@ -493,6 +533,12 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
     drawQuestions();
     list.lastElementChild.querySelector('textarea').focus();
   };
+
+  const adds = h('div', { class: 'row', id: 'adds' });
+  const drawAdds = () => adds.replaceChildren(
+    ...Object.entries(ADD).filter(([type]) => kind === 'mix' || type === kind).map(([type, label]) => h('button', { type: 'button', onclick: () => add(type) }, label)),
+    kind === 'mix' ? '' : h('button', { type: 'button', class: 'quiet', onclick: () => ((kind = 'mix'), drawAdds()) }, 'Other types of questions'));
+  drawAdds();
 
   const opened = mark(existing);
   drawPrompts();
@@ -522,7 +568,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null) {
         prompts,
         field('How many “who said this?” questions in a game', h('input', { type: 'number', min: 1, max: 20, value: quiz.peopleRounds || PEOPLE_ROUNDS, oninput: (e) => (quiz.peopleRounds = Number(e.target.value)) }))),
       h('h2', {}, 'Questions'), list,
-      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => add('quiz') }, 'Add a MCQ question'), h('button', { type: 'button', onclick: () => add('write') }, 'Add a writing question'), h('button', { type: 'button', onclick: () => add('truefalse') }, 'Add a true or false'), h('button', { type: 'button', onclick: () => add('poll') }, 'Add one with no wrong answer')),
+      adds,
       h('div', { class: 'savebar' }, problem,
         existing && h('button', {
           type: 'button', class: 'quiet',
@@ -669,7 +715,7 @@ const VIEWS = {
     const end = (closesAt = performance.now() + state.remaining);
     show('stage asking', heading(q),
       h('div', { class: 'middle' }, clock, q.about ? avatar(q.about.avatar, 'huge') : q.format === 'who' ? h('div', { class: 'mystery' }, mystery(), h('b', {}, '?')) : picture(q) ?? h('div'), h('div', { class: 'tally' }, h('b', { id: 'tally' }), h('span', {}, 'answered'))),
-      q.type === 'write' ? h('p', { class: 'note type-it' }, 'Type your answer on your phone') : options(q), bar(state.hintButton && h('button', { type: 'button', id: 'give-hint', onclick: (e) => (e.currentTarget.remove(), net.send({ type: 'hint', step: state.step })) }, 'Open the hint'), next(q.type === 'write' ? 'Stop and see the answers' : q.type === 'poll' ? 'Show the votes' : 'Show the answer')));
+      q.type === 'write' ? h('p', { class: 'note type-it' }, 'Type your answer on your phone') : q.type === 'scramble' ? mixedRow(q.mixed) : options(q), bar(state.hintButton && h('button', { type: 'button', id: 'give-hint', onclick: (e) => (e.currentTarget.remove(), net.send({ type: 'hint', step: state.step })) }, 'Open the hint'), next(q.type === 'write' ? 'Stop and see the answers' : q.type === 'poll' ? 'Show the votes' : 'Show the answer')));
     music('think');
     const photo = app.querySelector('.picture');
     let last;
@@ -708,6 +754,20 @@ const VIEWS = {
         bar(next('Show the scores')));
       music(null);
       revealSounds({ type: q.type, options: q.written }, state.number, false).forEach((name) => sound(name));
+      closesAt = Infinity;
+      return;
+    }
+    if (q.type === 'scramble') {
+      const right = q.written.filter((w) => w.correct).reduce((sum, w) => sum + w.count, 0);
+      const row = h('div', { class: 'unscramble' });
+      show('stage asking revealed', heading(q),
+        h('div', { class: 'middle' }, picture(q), h('p', { class: 'note', dir: 'auto' }, right ? `${right} of ${state.guessers} got it` : 'Nobody got it this time', q.note && h('small', {}, q.note))),
+        row, bar(next('Show the scores')));
+      music(null);
+      // The sound for the answer lands with the last letter.
+      const lands = unscramble(row, q.mixed);
+      const names = revealSounds({ type: q.type, options: q.written }, state.number, performance.now() > closesAt - 250);
+      names.forEach((name, i) => sound(name, i === names.length - 1 ? lands : 0));
       closesAt = Infinity;
       return;
     }
@@ -795,10 +855,71 @@ function results() {
 
 const picture = (q) => (q.picture ? h('img', { class: 'picture', src: q.picture, alt: 'Picture for this question' }) : null);
 
-const whichQuestion = (q) => `${q.type === 'truefalse' ? 'True or false? ' : q.type === 'write' ? 'Write your answer. ' : ''}Question ${state.number} of ${state.total}${q.type === 'poll' ? `. No wrong answer${q.points ? `, ${fmt(q.points)} points for answering in time` : ''}` : ''}`;
+const whichQuestion = (q) => `${q.type === 'scramble' ? `Scrambled word, ${LEVELS[q.level].toLowerCase()}. ` : ''}${q.type === 'truefalse' ? 'True or false? ' : q.type === 'write' ? 'Write your answer. ' : ''}Question ${state.number} of ${state.total}${q.type === 'poll' ? `. No wrong answer${q.points ? `, ${fmt(q.points)} points for answering in time` : ''}` : ''}`;
 
 const heading = (q) =>
   h('header', {}, h('p', { dir: 'auto' }, q.format === 'who' ? `Who said this? ${q.prompt}` : q.format === 'what' ? `What did ${q.about.name} say?` : whichQuestion(q)), h('h1', { dir: 'auto' }, q.text));
+
+/** The mixed letters in the places of the word. In a hard word there are more letters than places, so the rest go at the end. */
+function mixedRow({ pattern, tiles }) {
+  const tile = (c, i) => h('span', { class: 'tile', 'data-tile': i }, c);
+  const places = pattern.filter((c) => c === null).length;
+  return wordRow(pattern, (n) => tile(tiles[n], n), ...tiles.slice(places).map((c, i) => tile(c, places + i)));
+}
+
+/**
+ * Shows the mixed letters, then lets them shake, fly to their own places one after another, turn green and take a bow.
+ * Letters that do not belong drop off the screen. Returns the seconds until the last one lands.
+ */
+function unscramble(box, mixed) {
+  const before = mixedRow(mixed);
+  box.replaceChildren(before);
+  const { fontSize } = getComputedStyle(before);
+  const from = new Map([...before.querySelectorAll('[data-tile]')].map((t) => [Number(t.dataset.tile), t.getBoundingClientRect()]));
+  const after = wordRow(mixed.pattern, (n) => h('span', { class: 'tile', 'data-tile': mixed.solved[n] }, mixed.tiles[mixed.solved[n]]));
+  after.classList.add('solved');
+  box.replaceChildren(after);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return 0;
+
+  const SHAKE = 500;
+  const FLIGHT = 850;
+  const letters = [...after.querySelectorAll('[data-tile]')];
+  const gap = Math.min(160, 1500 / letters.length);
+  const lands = SHAKE + gap * (letters.length - 1) + FLIGHT;
+  const mixedLook = { background: 'var(--yellow)', color: 'var(--ink)' };
+  const greenLook = { background: 'var(--green)', color: 'var(--white)' };
+  letters.forEach((tile, i) => {
+    const to = tile.getBoundingClientRect();
+    const start = from.get(Number(tile.dataset.tile));
+    const x = start.left + start.width / 2 - to.left - to.width / 2;
+    const y = start.top + start.height / 2 - to.top - to.height / 2;
+    const size = start.width / to.width; // The word alone can be larger than it was with extra letters.
+    const at = `translate(${x}px, ${y}px)`;
+    const wait = SHAKE + gap * i;
+    const lift = (i % 2 ? 1 : -1) * to.height * 1.1; // Every other letter goes under instead of over.
+    tile.style.zIndex = letters.length - i;
+    tile.animate([
+      { transform: `${at} rotate(0deg) scale(${size})`, ...mixedLook },
+      { transform: `translate(${x / 2}px, ${y / 2 + lift}px) rotate(${i % 2 ? -180 : 180}deg) scale(1.25)`, ...mixedLook, offset: 0.5 },
+      { transform: `translate(0, 0) rotate(${i % 2 ? -360 : 360}deg) scale(1.12)`, ...greenLook, offset: 0.85 },
+      { transform: `translate(0, 0) rotate(${i % 2 ? -360 : 360}deg) scale(1)`, ...greenLook },
+    ], { delay: wait, duration: FLIGHT, easing: 'ease-in-out', fill: 'backwards' });
+    // Added after the flight, so the flight's waiting pose does not cover the shake.
+    tile.animate([0, -7, 7, -7, 7, 0].map((turn) => ({ transform: `${at} rotate(${turn}deg) scale(${size})`, ...mixedLook })), { duration: SHAKE });
+  });
+  // The whole word takes a bow.
+  [...after.querySelectorAll('.tile')].forEach((tile, i) => tile.animate([{ translate: '0 0' }, { translate: '0 -28%' }, { translate: '0 0' }], { delay: lands + 60 * i, duration: 380, easing: 'ease-out' }));
+  const home = box.getBoundingClientRect();
+  for (const [i, spot] of from) {
+    if (mixed.solved.includes(i)) continue;
+    const tile = h('span', { class: 'tile stray', 'aria-hidden': 'true', style: `left:${spot.left - home.left}px;top:${spot.top - home.top}px;width:${spot.width}px;height:${spot.height}px;font-size:${fontSize}` }, mixed.tiles[i]);
+    box.append(tile);
+    tile.animate([
+      { transform: 'none', opacity: 1 }, { transform: 'translateY(-40%) rotate(-12deg)', opacity: 1, offset: 0.35 }, { transform: 'translateY(60vh) rotate(160deg)', opacity: 0 },
+    ], { delay: SHAKE, duration: 1000, easing: 'ease-in', fill: 'both' }).finished.then(() => tile.remove(), () => {});
+  }
+  return lands / 1000;
+}
 
 function options(q) {
   const most = Math.max(1, ...q.options.map((o) => o.count ?? 0));

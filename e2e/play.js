@@ -1,7 +1,7 @@
 // Drives the site in real Chrome. `editor` checks quiz editing; `game` plays a whole game with one host and three phones, 
 // `teams` a short one between teams, `theme` changes colors and background photos, `ready` lets the time to get ready
 // run out, `auto` lets a game move on by itself, `drive` keeps two computers the same through a pretend Google Drive, and
-// `write` plays questions that players answer in their own words. Start all eight with: npm run test:e2e
+// `write` plays questions that players answer in their own words, and `scramble` ones where they put letters in order. Start all nine with: npm run test:e2e
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { pretendDrive } from '../test/drive.js';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const part = process.argv[2];
-const PORT = 3456 + ['editor', 'game', 'teams', 'theme', 'ready', 'auto', 'drive', 'write'].indexOf(part);
+const PORT = 3456 + ['editor', 'game', 'teams', 'theme', 'ready', 'auto', 'drive', 'write', 'scramble'].indexOf(part);
 const live = process.argv[3];
 const base = live ?? 'http://localhost:' + PORT + '/';
 mkdirSync('shots', { recursive: true });
@@ -50,7 +50,7 @@ try {
   const retype = async (p, where, text) => { await p.$eval(where, (x) => (x.value = '')); await p.type(where, text); };
   const open = async (p, title) => { await p.evaluate((t) => [...[...document.querySelectorAll('.quizzes li')].find((l) => l.querySelector('h2').textContent === t).querySelectorAll('button')].find((b) => b.textContent === 'Edit').click(), title); await until(p, () => document.querySelector('fieldset textarea')); };
   const edit = async (p, title, text) => { await open(p, title); await retype(p, 'fieldset textarea', text); await click(p, 'Save quiz'); await until(p, () => document.querySelector('.quizzes li')); };
-  await shot(host, 'library'); await click(host, 'New quiz'); await host.type('#title', 'Front office'); await host.type('fieldset textarea', 'First?'); const o = await host.$$('.option > input'); await o[0].type('Yes'); await o[1].type('No'); await click(host, 'Save quiz'); await has(host, 'Front office');
+  await shot(host, 'library'); await click(host, 'New quiz'); await host.click('[data-kind=mix]'); await host.type('#title', 'Front office'); await host.type('fieldset textarea', 'First?'); const o = await host.$$('.option > input'); await o[0].type('Yes'); await o[1].type('No'); await click(host, 'Save quiz'); await has(host, 'Front office');
   await click(host, 'Google Drive'); await host.type('#drive-url', url); await host.type('#drive-password', 'coconut tree 9'); await host.screenshot({ path: 'shots/drive-setup.png', fullPage: true });
   online = false; await click(host, 'Connect'); await until(host, () => /did not answer/.test(document.querySelector('.problem').textContent)); online = true; check(true, 'a script that does not answer is explained');
   await click(host, 'Connect'); await until(host, () => /now in your Google Drive/.test(document.body.innerText)); await shot(host, 'drive-first'); check(drive.files.length === 1 && !drive.files[0].text.includes('Front office'), 'the quizzes are in Drive, locked');
@@ -64,7 +64,7 @@ try {
   await click(office, 'Google Drive'); await shot(office, 'drive-connected'); await office.type('#drive-password', 'a brand new one'); await click(office, 'Change the password'); await until(office, () => /password is changed/.test(document.body.innerText));
   await host.reload(); await until(host, () => /password was changed/.test(document.querySelector('#drive')?.textContent)); await shot(host, 'drive-password-changed'); await click(host, 'Google Drive'); await shot(host, 'drive-new-password'); await host.type('#drive-password', 'a brand new one'); await click(host, 'Connect'); await has(host, 'Front office (other version)'); check(true, 'a changed password is asked for, then it carries on');
   } else if (part === 'editor') {
-  await click(host, 'New quiz'); await click(host, 'Save quiz');
+  await click(host, 'New quiz'); await host.click('[data-kind=mix]'); await click(host, 'Save quiz');
   await until(host, () => /title/.test(document.querySelector('.savebar .problem').textContent));
   await host.type('#title', 'Test <b>quiz</b>'); await host.type('fieldset textarea', 'Is it?');
   const o = await host.$$('.option > input'); await o[0].type('Yes'); await o[1].type('No');
@@ -191,7 +191,7 @@ try {
   await click(early[1], 'I’m in'); await shows(host, '#count', '^All 2 are ready$'); await new Promise((r) => setTimeout(r, 600)); await shot(host, 'ready-everyone');
   await click(host, 'Start now'); await host.waitForFunction(() => document.querySelector('.intro, .asking'), { timeout: 5000 }); check(true, 'the host starts before the clock runs out');
   } else if (part === 'write') {
-  await click(host, 'New quiz'); await host.type('#title', 'Writing'); await click(host, 'Remove');
+  await click(host, 'New quiz'); await host.click('[data-kind=mix]'); await host.type('#title', 'Writing'); await click(host, 'Remove');
   check(/Add a MCQ question.*Add a writing question/s.test(await host.$eval('form', (f) => f.innerText)), 'the editor offers MCQ first, and writing');
   await click(host, 'Add a writing question'); await host.type('fieldset textarea', 'What is the capital of the Maldives?'); await (await host.$('.option > input')).type('Malé'); await shot(host, 'write-editor');
   await click(host, 'Add a writing question'); await host.type('fieldset:nth-of-type(2) textarea', 'Name something every guest forgets in the room.'); await click(host, 'Save quiz'); await until(host, () => document.querySelectorAll('.quizzes li').length === 2);
@@ -209,6 +209,29 @@ try {
   await click(host, 'Give the points'); await until(host, () => document.querySelector('.revealed')); await shot(host, 'write-reveal'); await until(a, () => document.querySelector('.right')); await until(c, () => document.querySelector('.wrong')); await shot(c, 'write-phone-wrong'); check(/Malé or Male City/.test(await c.$eval('.card-main', (e) => e.innerText)), 'phones show the right answers');
   await until(host, () => document.querySelector('.board')); check(await host.$$eval('.board li small', (l) => l.length) === 2, 'both right answers earn points'); await click(host, 'Next question'); await until(a, () => document.querySelector('#written')); await until(host, () => document.querySelector('.asking'));
   await a.type('#written', 'Their charger'); await click(a, 'Send my answer'); await until(host, () => document.querySelector('#tally')?.textContent === '1/3'); await click(host, 'Stop and see the answers'); await until(host, () => document.querySelector('.written button')); await click(host, 'Nobody was right'); await until(host, () => /Nobody had it right/.test(document.body.innerText)); check(true, 'the host can stop early and say nobody was right');
+  await until(host, () => document.querySelector('.board')); await click(host, 'Show the winners'); await until(host, () => document.querySelector('.podium'));
+  } else if (part === 'scramble') {
+  const adds = () => host.$$eval('#adds button', (l) => l.map((b) => b.textContent).join());
+  await click(host, 'New quiz'); await shot(host, 'kinds'); check(await host.$$eval('.modes strong', (l) => l.map((x) => x.textContent).join()) === 'MCQ,Theory,Scrambled words,Mix', 'a new quiz asks what kind it is');
+  for (const [kind, legend] of [['quiz', '1. MCQ question'], ['write', '1. Writing question'], ['mix', '1. MCQ question']]) { await host.click(`[data-kind=${kind}]`); check(await host.$eval('legend', (l) => l.textContent) === legend, `${kind} starts with its own question`); if (kind === 'mix') check((await adds()).split(',').length === 5, 'a mix offers every type'); await click(host, 'Cancel'); await until(host, () => document.querySelector('.quizzes li')); await click(host, 'New quiz'); }
+  await host.click('[data-kind=scramble]'); check(await adds() === 'Add a scrambled word,Other types of questions', 'a quiz of scrambled words offers those first'); await host.type('#title', 'Words'); await click(host, 'Save quiz'); await until(host, () => /needs a word to scramble/.test(document.querySelector('.savebar .problem').textContent));
+  const word = async (n, clue, text, level) => { const f = `fieldset:nth-of-type(${n})`; if (clue) await host.type(`${f} textarea`, clue); await host.type(`${f} .the-word`, text); await host.click(`${f} [value=${level}]`); };
+  await word(1, '', 'Pool', 'easy'); await click(host, 'Add a scrambled word'); await word(2, 'Where guests check in', 'Reception', 'hard'); await click(host, 'Add a scrambled word'); await word(3, 'A gift on arrival', 'Welcome drink', 'medium');
+  await host.evaluate(() => document.querySelector('fieldset:nth-of-type(2)').scrollIntoView()); await shot(host, 'scramble-editor'); await click(host, 'Save quiz'); await until(host, () => document.querySelectorAll('.quizzes li').length === 2);
+  await host.evaluate(() => [...document.querySelectorAll('.quizzes li')].find((l) => l.querySelector('h2').textContent === 'Words').querySelector('.go').click()); await until(host, () => document.querySelector('.modes')); await host.click('#ask-about'); await host.select('#time', '30'); await click(host, 'Open the game'); await until(host, () => document.querySelector('.bigcode'));
+  const code = await host.$eval('.bigcode', (e) => e.textContent); const phones = [];
+  for (const name of ['Layla', 'Omar', 'Noor']) { const p = await page(name, 375, 667, true); phones.push(p); await p.goto(`${base}?code=${code}`); await until(p, () => document.querySelector('#name')); await p.type('#real-name', `${name} Hassan`); await p.type('#name', name); await click(p, 'Join'); await until(p, () => document.querySelector('.card-main')); }
+  const [a, b, c] = phones; await click(host, 'Start the game');
+  const place = (p, letters) => p.evaluate((l) => { for (const x of l) [...document.querySelectorAll('.pool .tile:not(:disabled)')].find((t) => t.textContent === x).click(); }, letters);
+  const open = async () => { for (const p of phones) await until(p, () => document.querySelector('.pool')); await until(host, () => document.querySelector('.asking .word-row')); };
+  await open(); await shot(host, 'scramble-short'); check(await host.$eval('.word-row', (r) => r.textContent) !== 'POOL', 'the word is mixed'); for (const p of phones) await place(p, await p.$$eval('.pool .tile', (t) => t.map((x) => x.textContent).join('')));
+  for (const p of phones) await click(p, 'Send my word'); await until(host, () => document.querySelector('.solved')); await until(host, () => document.querySelector('.board')); await click(host, 'Next question'); await until(host, () => !document.querySelector('.board')); await open();
+  await shot(host, 'scramble-question'); check(!/RECEPTION/i.test(await host.evaluate(() => document.body.innerText)), 'the big screen does not show the word'); check(await a.$$eval('.pool .tile', (t) => t.length) === 11, 'a hard word has two extra letters');
+  await place(a, 'RECEP'); await shot(a, 'scramble-phone'); await a.click('.word .tile:nth-child(5)'); check(await a.$$eval('.word .tile:not(.gap)', (t) => t.length) === 4, 'tapping a placed letter takes it out'); await place(a, 'PTION'); await click(a, 'Send my word'); await until(a, () => /You made “RECEPTION”/.test(document.body.innerText)); await place(b, 'NOITPECER'); await click(b, 'Send my word');
+  await click(host, 'Show the answer'); await until(host, () => document.querySelector('.solved')); for (const n of [1, 2, 3, 4, 5, 6]) { await host.screenshot({ path: `shots/scramble-reveal-${n}.png` }); await new Promise((r) => setTimeout(r, 350)); }
+  check(await host.$eval('.solved', (r) => r.textContent) === 'RECEPTION', 'the letters end up in order'); check(/1 of 3 got it/.test(await host.evaluate(() => document.body.innerText)), 'the big screen says how many got it'); await until(a, () => document.querySelector('.right')); await until(b, () => /The answer: Reception/.test(document.body.innerText));
+  await until(host, () => document.querySelector('.board')); await shot(host, 'scramble-board'); await click(host, 'Next question'); await until(host, () => !document.querySelector('.board')); await open(); await shot(host, 'scramble-two-words'); await shot(c, 'scramble-phone-two-words'); check(!/false/.test(await c.evaluate(() => document.body.innerText)), 'a medium word has no note about extra letters');
+  await place(c, 'WELCOMEDRINK'); await until(c, () => /You made “WELCOME DRINK”/.test(document.body.innerText)).catch(() => {}); await until(host, () => document.querySelector('.solved')); check(await c.waitForSelector('.right').then(() => true), 'a finished word that was not sent still counts'); await new Promise((r) => setTimeout(r, 1200)); await host.screenshot({ path: 'shots/scramble-reveal-two.png' });
   await until(host, () => document.querySelector('.board')); await click(host, 'Show the winners'); await until(host, () => document.querySelector('.podium'));
   } else if (part === 'auto') {
   const ask = (text) => ({ text, seconds: 60, options: [{ text: 'Yes', correct: true }, { text: 'No' }] });

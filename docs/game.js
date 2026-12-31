@@ -1,12 +1,14 @@
 import { cleanAvatar, cleanPhoto } from './avatar.js';
 import { PROMPTS } from './prompts.js';
 import { PEOPLE_ROUNDS, WRITTEN_MAX, sameWritten } from './quiz.js';
+import { scramble, spell } from './scramble.js';
 
 export const randomInt = (max) => Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * max);
 const randomUUID = () => crypto.randomUUID();
 
 export const INTRO_MS = 3500;
 export const REVEAL_MS = 3000; // How long the answer shows before the scores follow, which show it too.
+export const UNSCRAMBLE_MS = 5500; // A scrambled word needs longer, because its letters fly into place first.
 export const LAST_CALL_MS = 2000; // Lets phones that ran out of time send what they have before the game starts.
 export const PEOPLE_SECONDS = 30;
 export const MAX_PLAYERS = 100;
@@ -115,6 +117,9 @@ export function cleanTiming({ seconds, hint, ready, auto } = {}) {
 
 /** Whether a question changes the scores. A poll does only when the host gave it points. */
 export const hasScores = (q) => q.type !== 'poll' || q.points > 0;
+
+/** Whether players make their own answer. Then the question's options are the right answers, so no screen may get them early. */
+const ownWords = (q) => ['write', 'scramble'].includes(q.type);
 
 /** Whether a question has a hint to give: its own, or wrong answers to take away. */
 export const canHint = (q) =>
@@ -282,7 +287,7 @@ export class Game {
   /** The scores always follow the answer. From there an automatic game goes on after a while, or sooner if the host presses the button. */
   waitToMove() {
     clearTimeout(this.timer);
-    const ms = this.scoresNext ? REVEAL_MS : this.timing.auto && this.timing.auto * 1000;
+    const ms = this.scoresNext ? (this.question.type === 'scramble' ? UNSCRAMBLE_MS : REVEAL_MS) : this.timing.auto && this.timing.auto * 1000;
     this.movesAt = ms && this.now() + ms;
     if (!ms) return;
     // With no phones connected the game waits for the host, so a network problem cannot use up the questions.
@@ -335,7 +340,12 @@ export class Game {
     const questions = interleave(this.quiz.questions, extra);
     if (!questions.length) return;
     const { seconds } = this.timing;
-    this.questions = seconds ? questions.map((q) => ({ ...q, seconds })) : questions;
+    // Every game mixes the letters again.
+    this.questions = questions.map((q) => ({
+      ...q,
+      ...(q.type === 'scramble' && { text: q.text || 'Unscramble the word', mixed: scramble(q.options[0].text, q.level, (list) => shuffle(list, this.rand)) }),
+      ...(seconds && { seconds }),
+    }));
     this.started = this.now();
     this.startsAt = null;
     this.nextQuestion();
@@ -437,6 +447,9 @@ export class Game {
     if (this.question.type === 'write') {
       choice = typeof choice === 'string' ? tidy(choice, WRITTEN_MAX) : '';
       if (!choice) return;
+    } else if (this.question.type === 'scramble') {
+      choice = spell(this.question.mixed, choice);
+      if (!choice) return;
     } else if (!Number.isInteger(choice) || !this.question.options[choice]) return;
     if (this.hinted.has(player.id) && this.removed.includes(choice)) return;
     this.answers.set(player.id, { choice, ms: Math.min(this.now() - this.opened, this.question.seconds * 1000) });
@@ -496,7 +509,7 @@ export class Game {
     return [...groups.values()];
   }
 
-  /** The right answers to a writing question in words. Only a few, because every phone gets them. */
+  /** The right answers players had to make themselves, in words. Only a few, because every phone gets them. */
   rightWords() {
     const all = [...this.question.options, ...this.written()].map((o) => o.text).filter((t) => this.isRight(t));
     return all.filter((t, i) => all.findIndex((o) => sameWritten(o) === sameWritten(t)) === i).slice(0, 3);
@@ -520,7 +533,7 @@ export class Game {
         this.addPoints(p, a ? q.points : 0);
         continue;
       }
-      if (!a || !(q.type === 'write' ? this.isRight(a.choice) : q.options[a.choice].correct)) {
+      if (!a || !(ownWords(q) ? this.isRight(a.choice) : q.options[a.choice].correct)) {
         if (a) wrong++;
         p.lost = p.streak;
         p.misses = (p.misses ?? 0) + 1;
@@ -678,9 +691,12 @@ export class Game {
       seconds: q.seconds,
       points: q.points,
       note: shown ? q.note : undefined,
-      right: shown && q.type === 'write' ? this.rightWords() : undefined,
+      level: q.level,
+      // The letters wait until the clock starts, and which goes where until the reveal.
+      mixed: q.mixed && this.phase !== 'intro' ? { pattern: q.mixed.pattern, tiles: q.mixed.tiles, solved: shown ? q.mixed.solved : undefined } : undefined,
+      right: shown && ownWords(q) ? this.rightWords() : undefined,
       options:
-        this.phase === 'intro' || q.type === 'write' // Its options are the answers.
+        this.phase === 'intro' || ownWords(q)
           ? []
           : q.options.map((o, i) => ({
               text: o.text,
@@ -734,6 +750,7 @@ export class Game {
       base.question.written = this.written();
       base.question.expected = this.question.options.map((o) => o.text);
     }
+    if (this.question?.type === 'scramble' && this.phase === 'reveal') base.question.written = this.written();
     return {
       ...base,
       players: players.map(card),
