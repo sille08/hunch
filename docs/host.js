@@ -71,6 +71,7 @@ async function library(note = '', good = '', check = true) {
             h('div', {}, h('h2', { dir: 'auto' }, q.title), h('p', {}, `${count(q.questions.length, 'question')}, plus up to ${q.peopleRounds || PEOPLE_ROUNDS} about the players`)),
             h('button', { type: 'button', class: 'quiet', onclick: () => exportQuiz(q) }, 'Download sheet'),
             h('button', { type: 'button', class: 'quiet', onclick: () => latest(q.id, (quiz) => editor(q.id, quiz)) }, 'Edit'),
+            h('button', { type: 'button', class: 'quiet', 'aria-label': `Delete ${q.title}`, onclick: () => removeQuiz(q.id, q.title) }, 'Delete'),
             h('button', { type: 'button', class: 'go', onclick: () => latest(q.id, whoPlays) }, 'Play'))))
       : h('p', { class: 'empty' }, 'No quizzes yet. Make your first one.'),
     h('p', {}, 'To change questions in Excel or Google Sheets, download a quiz as a sheet, edit it, then upload it. ' + (driveAddress()
@@ -78,6 +79,15 @@ async function library(note = '', good = '', check = true) {
       : 'Quizzes are saved in this browser only, so download the ones you want to keep safe or share. To see them on your other computers too, open Google Drive above.')));
   if (driveLine && check) checkDrive(note, good);
   else if (driveLine) driveSaved();
+}
+
+/** Asks first, because there is no way back. */
+async function removeQuiz(id, title) {
+  const drive = driveAddress() ? ' It also goes from your other computers.' : '';
+  if (!confirm(`Delete “${title}”?${drive} This cannot be undone. To keep a copy, cancel and download its sheet first.`)) return;
+  await deleteQuiz(id);
+  unsaved = false;
+  library('', `“${title}” is deleted.`);
 }
 
 // ---- the same quizzes on every computer ----
@@ -450,6 +460,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null, kind = 
   const quiz = existing ?? {
     title: '', peopleRounds: PEOPLE_ROUNDS, questions: [blank(kind === 'mix' ? 'quiz' : kind)], prompts: [],
   };
+  const savedTitle = quiz.title; // The title box changes the quiz itself.
   const list = h('div', { class: 'questions' });
   const prompts = h('div', { class: 'prompts' });
   const problem = h('p', { class: 'problem', role: 'alert' });
@@ -570,15 +581,7 @@ function editor(id = `quiz-${Date.now().toString(36)}`, existing = null, kind = 
       h('h2', {}, 'Questions'), list,
       adds,
       h('div', { class: 'savebar' }, problem,
-        existing && h('button', {
-          type: 'button', class: 'quiet',
-          async onclick() {
-            if (!confirm(`Delete “${quiz.title}”? This cannot be undone.`)) return;
-            await deleteQuiz(id);
-            unsaved = false;
-            library();
-          },
-        }, 'Delete quiz'),
+        existing && h('button', { type: 'button', class: 'quiet', onclick: () => removeQuiz(id, savedTitle) }, 'Delete quiz'),
         h('button', { type: 'submit', class: 'go' }, 'Save quiz'))));
 }
 
